@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 
 class AppPalette {
-  // Brand Signature (Vyapar Pro Crimson + Executive Royal Indigo)
-  static const Color crimson = Color(0xFFE11D48);
-  static const Color crimsonBright = Color(0xFFFB7185);
-  static const Color indigo = Color(0xFF1E3A8A);
-  static const Color cobalt = Color(0xFF2563EB);
+  // Original My Buz Brand Palette (Aurora Teal + Deep Sapphire)
+  static const Color crimson = Color(0xFF0D9488); // Primary Teal-Emerald action
+  static const Color crimsonBright = Color(0xFF2DD4BF);
+  static const Color indigo = Color(0xFF0F3D75); // Deep Sapphire
+  static const Color cobalt = Color(0xFF1D4ED8);
   static const Color cobaltLight = Color(0xFF60A5FA);
 
   // Semantic
@@ -13,13 +13,18 @@ class AppPalette {
   static const Color emeraldLight = Color(0xFF34D399);
   static const Color amber = Color(0xFFD97706);
   static const Color amberLight = Color(0xFFFBBF24);
-  static const Color violet = Color(0xFF7C3AED);
+  static const Color violet = Color(0xFF6D28D9);
   static const Color violetLight = Color(0xFFA78BFA);
-  static const Color rose = Color(0xFFDC2626);
+  static const Color rose = Color(0xFFE11D48);
   static const Color sky = Color(0xFF0284C7);
 
+  // Sidebar Executive Dark Surface (distinctive My Buz look)
+  static const Color sidebarBg = Color(0xFF0A1224);
+  static const Color sidebarSurface = Color(0xFF131E36);
+  static const Color sidebarBorder = Color(0xFF1E2D4A);
+
   // Light Surfaces
-  static const Color lightBg = Color(0xFFF4F6FB);
+  static const Color lightBg = Color(0xFFF1F5F9);
   static const Color lightSurface = Color(0xFFFFFFFF);
   static const Color lightSurfaceAlt = Color(0xFFF8FAFC);
   static const Color lightBorder = Color(0xFFE2E8F0);
@@ -27,10 +32,10 @@ class AppPalette {
   static const Color lightMuted = Color(0xFF64748B);
 
   // Dark Surfaces
-  static const Color darkBg = Color(0xFF070B14);
-  static const Color darkSurface = Color(0xFF0F172A);
-  static const Color darkSurfaceAlt = Color(0xFF1E293B);
-  static const Color darkBorder = Color(0xFF283548);
+  static const Color darkBg = Color(0xFF060A14);
+  static const Color darkSurface = Color(0xFF0E1629);
+  static const Color darkSurfaceAlt = Color(0xFF182238);
+  static const Color darkBorder = Color(0xFF26334D);
   static const Color darkText = Color(0xFFF1F5F9);
   static const Color darkMuted = Color(0xFF94A3B8);
 
@@ -84,7 +89,7 @@ class AppTheme {
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(18),
           side: const BorderSide(color: AppPalette.lightBorder, width: 1),
         ),
       ),
@@ -109,7 +114,7 @@ class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AppPalette.indigo, width: 1.5),
+          borderSide: const BorderSide(color: AppPalette.crimson, width: 1.5),
         ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
@@ -148,7 +153,7 @@ class AppTheme {
       ),
       chipTheme: ChipThemeData(
         backgroundColor: AppPalette.lightSurfaceAlt,
-        selectedColor: AppPalette.indigo.withValues(alpha: 0.12),
+        selectedColor: AppPalette.crimson.withValues(alpha: 0.14),
         side: const BorderSide(color: AppPalette.lightBorder),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         labelStyle: const TextStyle(fontSize: 12.5, fontFamily: 'NotoSans'),
@@ -164,7 +169,7 @@ class AppTheme {
       fontFamilyFallback: const ['NotoSansTelugu'],
       scaffoldBackgroundColor: AppPalette.darkBg,
       colorScheme: ColorScheme.fromSeed(
-        seedColor: AppPalette.cobaltLight,
+        seedColor: AppPalette.crimsonBright,
         primary: AppPalette.cobaltLight,
         secondary: AppPalette.crimsonBright,
         surface: AppPalette.darkSurface,
@@ -177,7 +182,7 @@ class AppTheme {
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(18),
           side: const BorderSide(color: AppPalette.darkBorder, width: 1),
         ),
       ),
@@ -203,7 +208,7 @@ class AppTheme {
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
           borderSide:
-              const BorderSide(color: AppPalette.cobaltLight, width: 1.5),
+              const BorderSide(color: AppPalette.crimsonBright, width: 1.5),
         ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
@@ -242,7 +247,7 @@ class AppTheme {
       ),
       chipTheme: ChipThemeData(
         backgroundColor: AppPalette.darkSurfaceAlt,
-        selectedColor: AppPalette.cobaltLight.withValues(alpha: 0.2),
+        selectedColor: AppPalette.crimsonBright.withValues(alpha: 0.2),
         side: const BorderSide(color: AppPalette.darkBorder),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         labelStyle: const TextStyle(fontSize: 12.5, fontFamily: 'NotoSans'),

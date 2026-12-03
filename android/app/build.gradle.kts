@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.vyaparpro.vyapar_pro"
+    namespace = "com.mybuz.igvbooks"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 

@@ -33,7 +33,7 @@ class LedgerEntry {
 }
 
 class AppStore extends ChangeNotifier {
-  static const String _storageKey = 'vyapar_pro_igv_db_v1';
+  static const String _storageKey = 'my_buz_igv_db_v1';
 
   bool _loaded = false;
   bool get isLoaded => _loaded;

@@ -32,7 +32,7 @@ class InvoicePreviewSheet extends StatefulWidget {
         backgroundColor: AppPalette.surface(context),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         child: SizedBox(
-          width: 1020,
+          width: 960,
           height: MediaQuery.of(context).size.height * 0.88,
           child: InvoicePreviewSheet(store: store, doc: doc),
         ),
@@ -58,12 +58,12 @@ class _InvoicePreviewSheetState extends State<InvoicePreviewSheet> {
   ];
 
   static const _accentColors = [
-    0xFFE11D48,
-    0xFF1E3A8A,
+    0xFF0D9488,
+    0xFF0F3D75,
+    0xFF1D4ED8,
     0xFF059669,
-    0xFF7C3AED,
+    0xFF6D28D9,
     0xFF0F172A,
-    0xFFD97706,
   ];
 
   @override

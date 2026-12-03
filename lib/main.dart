@@ -6,19 +6,19 @@ import 'widgets/app_shell.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const VyaparProApp());
+  runApp(const MyBuzApp());
 }
 
-class VyaparProApp extends StatefulWidget {
+class MyBuzApp extends StatefulWidget {
   final AppStore? storeOverride;
 
-  const VyaparProApp({super.key, this.storeOverride});
+  const MyBuzApp({super.key, this.storeOverride});
 
   @override
-  State<VyaparProApp> createState() => _VyaparProAppState();
+  State<MyBuzApp> createState() => _MyBuzAppState();
 }
 
-class _VyaparProAppState extends State<VyaparProApp> {
+class _MyBuzAppState extends State<MyBuzApp> {
   late final AppStore _store;
 
   @override

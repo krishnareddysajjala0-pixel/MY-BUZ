@@ -1,4 +1,6 @@
 import 'dart:typed_data';
+import 'dart:ui' as ui;
+
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -24,20 +26,150 @@ class InvoiceThemeOption {
   });
 }
 
+class _RenderedTextImage {
+  final pw.MemoryImage image;
+  final double widthPt;
+  final double heightPt;
+
+  const _RenderedTextImage({
+    required this.image,
+    required this.widthPt,
+    required this.heightPt,
+  });
+}
+
+/// Shapes complex Indic / Urdu / Telugu text using Flutter's native HarfBuzz
+/// paragraph engine so ligatures and conjuncts (e.g. జ్ఞా, ద్వే, గ్ర) render
+/// cleanly inside exported PDFs and thermal receipts.
+class _PdfUnicodeShaper {
+  static final RegExp _complexScript =
+      RegExp(r'[\u0900-\u0D7F\u0600-\u06FF]');
+
+  final Map<String, _RenderedTextImage> _cache = {};
+
+  static bool needsShaping(String text) => _complexScript.hasMatch(text);
+
+  String _key(
+    String text,
+    double fontSize,
+    bool bold,
+    int colorArgb,
+    double maxWidth,
+    ui.TextAlign align,
+  ) =>
+      '$text|${fontSize.toStringAsFixed(1)}|$bold|$colorArgb|${maxWidth.toStringAsFixed(0)}|${align.index}';
+
+  Future<void> prepare(
+    String text, {
+    required double fontSize,
+    bool bold = false,
+    int colorArgb = 0xFF0F172A,
+    double maxWidth = 240,
+    ui.TextAlign align = ui.TextAlign.left,
+  }) async {
+    if (text.trim().isEmpty || !needsShaping(text)) return;
+    final k = _key(text, fontSize, bold, colorArgb, maxWidth, align);
+    if (_cache.containsKey(k)) return;
+
+    try {
+      const double scale = 3.0;
+      final hasTelugu = RegExp(r'[\u0C00-\u0C7F]').hasMatch(text);
+      final fam = hasTelugu ? 'NotoSansTelugu' : 'NotoSans';
+      final fallback = hasTelugu
+          ? const ['NotoSans', 'Nirmala UI', 'sans-serif']
+          : const ['NotoSansTelugu', 'sans-serif'];
+
+      final pb = ui.ParagraphBuilder(
+        ui.ParagraphStyle(
+          textAlign: align,
+          fontFamily: fam,
+          fontSize: fontSize * scale,
+          fontWeight: bold ? ui.FontWeight.w700 : ui.FontWeight.w400,
+        ),
+      );
+      pb.pushStyle(ui.TextStyle(
+        fontFamily: fam,
+        fontFamilyFallback: fallback,
+        fontSize: fontSize * scale,
+        fontWeight: bold ? ui.FontWeight.w700 : ui.FontWeight.w400,
+        color: ui.Color(colorArgb),
+        height: 1.3,
+      ));
+      pb.addText(text);
+      final para = pb.build();
+      para.layout(ui.ParagraphConstraints(width: maxWidth * scale));
+
+      final intrinsic = para.maxIntrinsicWidth.ceil() + 10;
+      final maxPx = (maxWidth * scale).ceil().clamp(1, 2400);
+      final canvasW =
+          align == ui.TextAlign.left ? intrinsic.clamp(1, maxPx) : maxPx;
+      final canvasH = (para.height.ceil() + 6).clamp(1, 2400);
+
+      final recorder = ui.PictureRecorder();
+      final canvas = ui.Canvas(recorder);
+      canvas.drawParagraph(para, ui.Offset.zero);
+      final picture = recorder.endRecording();
+      final img = await picture.toImage(canvasW, canvasH);
+      final data = await img.toByteData(format: ui.ImageByteFormat.png);
+      img.dispose();
+      picture.dispose();
+      para.dispose();
+
+      if (data != null) {
+        _cache[k] = _RenderedTextImage(
+          image: pw.MemoryImage(data.buffer.asUint8List()),
+          widthPt: canvasW / scale,
+          heightPt: canvasH / scale,
+        );
+      }
+    } catch (_) {
+      // Fallback to pw.Text if headless unit test has no rasterizer
+    }
+  }
+
+  pw.Widget widget(
+    String text, {
+    required pw.TextStyle style,
+    double maxWidth = 240,
+    pw.TextAlign textAlign = pw.TextAlign.left,
+  }) {
+    final fontSize = style.fontSize ?? 9.0;
+    final bold = style.fontWeight == pw.FontWeight.bold;
+    final colorArgb = (style.color ?? PdfColors.black).toInt();
+    final uiAlign = switch (textAlign) {
+      pw.TextAlign.center => ui.TextAlign.center,
+      pw.TextAlign.right => ui.TextAlign.right,
+      _ => ui.TextAlign.left,
+    };
+    final k = _key(text, fontSize, bold, colorArgb, maxWidth, uiAlign);
+    final hit = _cache[k];
+    if (hit != null) {
+      return pw.Image(
+        hit.image,
+        width: hit.widthPt,
+        height: hit.heightPt,
+        fit: pw.BoxFit.contain,
+      );
+    }
+    return pw.Text(text, style: style, textAlign: textAlign);
+  }
+}
+
 class PdfInvoiceService {
   static const List<InvoiceThemeOption> themes = [
     InvoiceThemeOption(
+        'mybuz_signature', 'My Buz Aurora', 'Signature teal & sapphire accent'),
+    InvoiceThemeOption(
         'executive_slate', 'Executive Slate', 'Clean modern fintech header'),
     InvoiceThemeOption(
-        'vyapar_crimson', 'My Buz Crimson', 'Signature red & navy accent'),
-    InvoiceThemeOption('royal_indigo', 'Royal Indigo', 'Deep cobalt SaaS frame'),
+        'royal_sapphire', 'Royal Sapphire', 'Deep cobalt SaaS frame'),
     InvoiceThemeOption('tally_grid', 'Classic Grid', 'Full bordered tax ledger'),
     InvoiceThemeOption(
         'minimal_boutique', 'Minimal Boutique', 'Airy luxury typography'),
     InvoiceThemeOption(
         'corporate_duotone', 'Corporate Duotone', 'Split banner header'),
     InvoiceThemeOption(
-        'modern_gst_pro', 'GST Pro Detailed', 'Compliance-first layout'),
+        'gst_pro_detailed', 'GST Pro Detailed', 'Compliance-first layout'),
     InvoiceThemeOption(
         'emerald_ledger', 'Emerald Ledger', 'Fresh teal-emerald accent'),
     InvoiceThemeOption('thermal_80mm', 'Thermal 80mm (3")', 'POS roll receipt',
@@ -45,6 +177,8 @@ class PdfInvoiceService {
     InvoiceThemeOption('thermal_58mm', 'Thermal 58mm (2")', 'Compact mini roll',
         isThermal: true),
   ];
+
+  static int lastShapedImageCount = 0;
 
   static pw.Font? _regularFont;
   static pw.Font? _boldFont;
@@ -107,12 +241,41 @@ class PdfInvoiceService {
     final isDuotone = selectedTheme == 'corporate_duotone';
 
     final headerColor = switch (selectedTheme) {
-      'royal_indigo' => PdfColor.fromHex('#1E3A8A'),
+      'royal_sapphire' || 'royal_indigo' => PdfColor.fromHex('#0F3D75'),
       'emerald_ledger' => PdfColor.fromHex('#059669'),
-      'vyapar_crimson' => PdfColor.fromHex('#E11D48'),
+      'mybuz_signature' => PdfColor.fromHex('#0D9488'),
       'executive_slate' => PdfColor.fromHex('#0F172A'),
       _ => accent,
     };
+
+    final shaper = _PdfUnicodeShaper();
+    final firmTitleArgb = isDuotone ? PdfColors.white.toInt() : darkInk.toInt();
+    final firmSubArgb =
+        isDuotone ? PdfColors.grey200.toInt() : mutedInk.toInt();
+
+    await shaper.prepare(firm.name,
+        fontSize: 14, bold: true, colorArgb: firmTitleArgb, maxWidth: 260);
+    await shaper.prepare(firm.address,
+        fontSize: 8.5, colorArgb: firmSubArgb, maxWidth: 260);
+    await shaper.prepare('Generated by My Buz • ${firm.name}',
+        fontSize: 7.5, colorArgb: mutedInk.toInt(), maxWidth: 320);
+    await shaper.prepare('For ${firm.name}',
+        fontSize: 7.5,
+        bold: true,
+        colorArgb: darkInk.toInt(),
+        maxWidth: 115,
+        align: ui.TextAlign.center);
+    await shaper.prepare(doc.partyName,
+        fontSize: 10, bold: true, colorArgb: darkInk.toInt(), maxWidth: 250);
+    await shaper.prepare(doc.partyAddress,
+        fontSize: 8, colorArgb: mutedInk.toInt(), maxWidth: 250);
+
+    for (final line in doc.items) {
+      final desc = _lineDesc(line, settings);
+      await shaper.prepare(desc,
+          fontSize: 8, colorArgb: darkInk.toInt(), maxWidth: 195);
+    }
+    lastShapedImageCount = shaper._cache.length;
 
     final upiLink = GstCalculator.buildUpiLink(
       firm: firm,
@@ -150,9 +313,10 @@ class PdfInvoiceService {
           child: pw.Row(
             mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
             children: [
-              pw.Text(
+              shaper.widget(
                 'Generated by My Buz • ${firm.name}',
                 style: pw.TextStyle(fontSize: 7.5, color: mutedInk),
+                maxWidth: 320,
               ),
               pw.Text(
                 'Page ${ctx.pageNumber} of ${ctx.pagesCount}',
@@ -198,7 +362,9 @@ class PdfInvoiceService {
           pw.Container(
             padding: const pw.EdgeInsets.all(14),
             decoration: pw.BoxDecoration(
-              color: isMinimal ? PdfColors.white : (isDuotone ? headerColor : softBg),
+              color: isMinimal
+                  ? PdfColors.white
+                  : (isDuotone ? headerColor : softBg),
               border: pw.Border.all(
                   color: isMinimal ? headerColor : borderCol,
                   width: isMinimal ? 1.2 : 0.8),
@@ -216,7 +382,7 @@ class PdfInvoiceService {
                     borderRadius: pw.BorderRadius.circular(8),
                   ),
                   child: pw.Text(
-                    firm.name.isNotEmpty ? firm.name[0].toUpperCase() : 'V',
+                    firm.name.isNotEmpty ? firm.name[0].toUpperCase() : 'M',
                     style: pw.TextStyle(
                       color: isDuotone ? headerColor : PdfColors.white,
                       fontSize: 18,
@@ -229,21 +395,23 @@ class PdfInvoiceService {
                   child: pw.Column(
                     crossAxisAlignment: pw.CrossAxisAlignment.start,
                     children: [
-                      pw.Text(
+                      shaper.widget(
                         firm.name,
                         style: pw.TextStyle(
                           fontSize: 14,
                           fontWeight: pw.FontWeight.bold,
                           color: isDuotone ? PdfColors.white : darkInk,
                         ),
+                        maxWidth: 260,
                       ),
                       if (firm.address.isNotEmpty)
-                        pw.Text(
+                        shaper.widget(
                           firm.address,
                           style: pw.TextStyle(
                             fontSize: 8.5,
                             color: isDuotone ? PdfColors.grey200 : mutedInk,
                           ),
+                          maxWidth: 260,
                         ),
                       pw.SizedBox(height: 3),
                       pw.Text(
@@ -331,17 +499,21 @@ class PdfInvoiceService {
                         ),
                       ),
                       pw.SizedBox(height: 3),
-                      pw.Text(
+                      shaper.widget(
                         doc.partyName,
                         style: pw.TextStyle(
                           fontSize: 10,
                           fontWeight: pw.FontWeight.bold,
                           color: darkInk,
                         ),
+                        maxWidth: 250,
                       ),
                       if (doc.partyAddress.isNotEmpty)
-                        pw.Text(doc.partyAddress,
-                            style: pw.TextStyle(fontSize: 8, color: mutedInk)),
+                        shaper.widget(
+                          doc.partyAddress,
+                          style: pw.TextStyle(fontSize: 8, color: mutedInk),
+                          maxWidth: 250,
+                        ),
                       if (doc.partyPhone.isNotEmpty)
                         pw.Text('Phone: ${doc.partyPhone}',
                             style: pw.TextStyle(fontSize: 8, color: mutedInk)),
@@ -408,8 +580,8 @@ class PdfInvoiceService {
           ),
           pw.SizedBox(height: 10),
 
-          // Line Items Table
-          pw.TableHelper.fromTextArray(
+          // Line Items Table (supports shaped Telugu text inside cells)
+          pw.Table(
             border: isGrid
                 ? pw.TableBorder.all(color: borderCol, width: 0.6)
                 : pw.TableBorder(
@@ -418,75 +590,84 @@ class PdfInvoiceService {
                     bottom: pw.BorderSide(color: headerColor, width: 1),
                     top: pw.BorderSide(color: headerColor, width: 1),
                   ),
-            headerDecoration: pw.BoxDecoration(color: headerColor),
-            headerStyle: pw.TextStyle(
-              color: PdfColors.white,
-              fontSize: 8,
-              fontWeight: pw.FontWeight.bold,
-            ),
-            cellStyle: pw.TextStyle(fontSize: 8, color: darkInk),
-            cellPadding:
-                const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 5),
-            columnWidths: {
-              0: const pw.FixedColumnWidth(22),
-              1: const pw.FlexColumnWidth(3.2),
-              2: const pw.FixedColumnWidth(46),
-              3: const pw.FixedColumnWidth(44),
-              4: const pw.FixedColumnWidth(56),
-              5: const pw.FixedColumnWidth(46),
-              6: const pw.FixedColumnWidth(56),
-              7: const pw.FixedColumnWidth(68),
+            columnWidths: const {
+              0: pw.FixedColumnWidth(22),
+              1: pw.FlexColumnWidth(3.2),
+              2: pw.FixedColumnWidth(46),
+              3: pw.FixedColumnWidth(44),
+              4: pw.FixedColumnWidth(56),
+              5: pw.FixedColumnWidth(44),
+              6: pw.FixedColumnWidth(54),
+              7: pw.FixedColumnWidth(66),
             },
-            cellAlignments: {
-              0: pw.Alignment.center,
-              1: pw.Alignment.centerLeft,
-              2: pw.Alignment.center,
-              3: pw.Alignment.centerRight,
-              4: pw.Alignment.centerRight,
-              5: pw.Alignment.centerRight,
-              6: pw.Alignment.centerRight,
-              7: pw.Alignment.centerRight,
-            },
-            headers: const [
-              '#',
-              'Item & Description',
-              'HSN/SAC',
-              'Qty',
-              'Rate',
-              'Disc',
-              'Tax',
-              'Amount',
+            children: [
+              pw.TableRow(
+                decoration: pw.BoxDecoration(color: headerColor),
+                children: const [
+                  '#',
+                  'Item & Description',
+                  'HSN/SAC',
+                  'Qty',
+                  'Rate',
+                  'Disc',
+                  'Tax',
+                  'Amount',
+                ]
+                    .asMap()
+                    .entries
+                    .map((e) => pw.Padding(
+                          padding: const pw.EdgeInsets.symmetric(
+                              horizontal: 5, vertical: 6),
+                          child: pw.Text(
+                            e.value,
+                            textAlign: e.key == 1
+                                ? pw.TextAlign.left
+                                : (e.key == 0 || e.key == 2)
+                                    ? pw.TextAlign.center
+                                    : pw.TextAlign.right,
+                            style: pw.TextStyle(
+                              color: PdfColors.white,
+                              fontSize: 8,
+                              fontWeight: pw.FontWeight.bold,
+                            ),
+                          ),
+                        ))
+                    .toList(),
+              ),
+              ...doc.items.asMap().entries.map((entry) {
+                final i = entry.key + 1;
+                final line = entry.value;
+                final desc = _lineDesc(line, settings);
+                final cellStyle = pw.TextStyle(fontSize: 8, color: darkInk);
+                pw.Widget cell(String txt,
+                        {pw.TextAlign align = pw.TextAlign.right,
+                        bool shaped = false}) =>
+                    pw.Padding(
+                      padding: const pw.EdgeInsets.symmetric(
+                          horizontal: 5, vertical: 5),
+                      child: shaped
+                          ? shaper.widget(desc,
+                              style: cellStyle, maxWidth: 195)
+                          : pw.Text(txt, style: cellStyle, textAlign: align),
+                    );
+                return pw.TableRow(
+                  children: [
+                    cell('$i', align: pw.TextAlign.center),
+                    cell(desc, align: pw.TextAlign.left, shaped: true),
+                    cell(line.hsnSac.isEmpty ? '-' : line.hsnSac,
+                        align: pw.TextAlign.center),
+                    cell(AppFormatters.qty(line.qty, line.unit)),
+                    cell(AppFormatters.currency(line.rate)),
+                    cell(line.discountAmount > 0
+                        ? AppFormatters.currency(line.discountAmount)
+                        : '-'),
+                    cell(
+                        '${line.gstRate.toStringAsFixed(0)}%\n${AppFormatters.currency(line.totalTax)}'),
+                    cell(AppFormatters.currency(line.lineTotal)),
+                  ],
+                );
+              }),
             ],
-            data: doc.items.asMap().entries.map((entry) {
-              final i = entry.key + 1;
-              final line = entry.value;
-              final extra = <String>[];
-              if (settings.showBatchSerialOnInvoice) {
-                if (line.batchNo.isNotEmpty) {
-                  final exp = line.expiryDate != null
-                      ? ' Exp:${AppFormatters.shortDate(line.expiryDate!)}'
-                      : '';
-                  extra.add('Batch: ${line.batchNo}$exp');
-                }
-                if (line.serialNumbers.isNotEmpty) {
-                  extra.add('S/N: ${line.serialNumbers.join(', ')}');
-                }
-              }
-              final desc =
-                  extra.isEmpty ? line.name : '${line.name}\n${extra.join(' | ')}';
-              return [
-                '$i',
-                desc,
-                line.hsnSac.isEmpty ? '-' : line.hsnSac,
-                AppFormatters.qty(line.qty, line.unit),
-                AppFormatters.currency(line.rate),
-                line.discountAmount > 0
-                    ? AppFormatters.currency(line.discountAmount)
-                    : '-',
-                '${line.gstRate.toStringAsFixed(0)}%\n${AppFormatters.currency(line.totalTax)}',
-                AppFormatters.currency(line.lineTotal),
-              ];
-            }).toList(),
           ),
           pw.SizedBox(height: 10),
 
@@ -494,7 +675,6 @@ class PdfInvoiceService {
           pw.Row(
             crossAxisAlignment: pw.CrossAxisAlignment.start,
             children: [
-              // Left column: Words, HSN Summary, Bank
               pw.Expanded(
                 flex: 3,
                 child: pw.Column(
@@ -547,7 +727,13 @@ class PdfInvoiceService {
                         cellStyle: pw.TextStyle(fontSize: 7, color: darkInk),
                         cellPadding: const pw.EdgeInsets.all(3.5),
                         headers: doc.isInterState
-                            ? const ['HSN', 'Taxable', 'IGST %', 'IGST Amt', 'Total Tax']
+                            ? const [
+                                'HSN',
+                                'Taxable',
+                                'IGST %',
+                                'IGST Amt',
+                                'Total Tax'
+                              ]
                             : const [
                                 'HSN',
                                 'Taxable',
@@ -579,8 +765,6 @@ class PdfInvoiceService {
                 ),
               ),
               pw.SizedBox(width: 12),
-
-              // Right column: Amount Summary
               pw.Expanded(
                 flex: 2,
                 child: pw.Container(
@@ -711,12 +895,13 @@ class PdfInvoiceService {
                     child: pw.Column(
                       crossAxisAlignment: pw.CrossAxisAlignment.center,
                       children: [
-                        pw.Text(
+                        shaper.widget(
                           'For ${firm.name}',
                           style: pw.TextStyle(
                               fontSize: 7.5,
                               fontWeight: pw.FontWeight.bold,
                               color: darkInk),
+                          maxWidth: 115,
                           textAlign: pw.TextAlign.center,
                         ),
                         pw.SizedBox(height: 28),
@@ -730,8 +915,7 @@ class PdfInvoiceService {
                           padding: const pw.EdgeInsets.only(top: 3),
                           child: pw.Text(
                             firm.signatureText,
-                            style:
-                                pw.TextStyle(fontSize: 7, color: mutedInk),
+                            style: pw.TextStyle(fontSize: 7, color: mutedInk),
                             textAlign: pw.TextAlign.center,
                           ),
                         ),
@@ -748,6 +932,22 @@ class PdfInvoiceService {
     return pdf.save();
   }
 
+  static String _lineDesc(DocLineItem line, AppSettings settings) {
+    final extra = <String>[];
+    if (settings.showBatchSerialOnInvoice) {
+      if (line.batchNo.isNotEmpty) {
+        final exp = line.expiryDate != null
+            ? ' Exp:${AppFormatters.shortDate(line.expiryDate!)}'
+            : '';
+        extra.add('Batch: ${line.batchNo}$exp');
+      }
+      if (line.serialNumbers.isNotEmpty) {
+        extra.add('S/N: ${line.serialNumbers.join(', ')}');
+      }
+    }
+    return extra.isEmpty ? line.name : '${line.name}\n${extra.join(' | ')}';
+  }
+
   static Future<Uint8List> _buildThermalPdf({
     required BusinessDocument doc,
     required FirmProfile firm,
@@ -757,11 +957,46 @@ class PdfInvoiceService {
   }) async {
     final pdf = pw.Document(theme: theme);
     final pageWidth = widthMm * PdfPageFormat.mm;
+    final usablePt = pageWidth - 16;
     final upiLink = GstCalculator.buildUpiLink(
       firm: firm,
       amount: doc.balanceDue > 0 ? doc.balanceDue : doc.grandTotal,
       refNumber: doc.docNumber,
     );
+
+    final shaper = _PdfUnicodeShaper();
+    final titleFontSize = widthMm < 65 ? 9.5 : 10.5;
+    await shaper.prepare(
+      firm.name,
+      fontSize: titleFontSize,
+      bold: true,
+      colorArgb: 0xFF000000,
+      maxWidth: usablePt,
+      align: ui.TextAlign.center,
+    );
+    await shaper.prepare(
+      firm.address,
+      fontSize: 6.5,
+      colorArgb: 0xFF000000,
+      maxWidth: usablePt,
+      align: ui.TextAlign.center,
+    );
+    await shaper.prepare(
+      'Party: ${doc.partyName}',
+      fontSize: 7.0,
+      colorArgb: 0xFF000000,
+      maxWidth: usablePt,
+    );
+    for (final line in doc.items) {
+      await shaper.prepare(
+        line.name,
+        fontSize: 7.5,
+        bold: true,
+        colorArgb: 0xFF000000,
+        maxWidth: usablePt,
+      );
+    }
+    lastShapedImageCount = shaper._cache.length;
 
     pdf.addPage(
       pw.Page(
@@ -769,18 +1004,23 @@ class PdfInvoiceService {
         build: (ctx) => pw.Column(
           crossAxisAlignment: pw.CrossAxisAlignment.stretch,
           children: [
-            pw.Text(
-              firm.name,
-              style: pw.TextStyle(
-                  fontSize: widthMm < 65 ? 9.5 : 11,
-                  fontWeight: pw.FontWeight.bold),
-              textAlign: pw.TextAlign.center,
+            pw.Center(
+              child: shaper.widget(
+                firm.name,
+                style: pw.TextStyle(
+                    fontSize: titleFontSize, fontWeight: pw.FontWeight.bold),
+                maxWidth: usablePt,
+                textAlign: pw.TextAlign.center,
+              ),
             ),
             if (firm.address.isNotEmpty)
-              pw.Text(
-                firm.address,
-                style: const pw.TextStyle(fontSize: 6.5),
-                textAlign: pw.TextAlign.center,
+              pw.Center(
+                child: shaper.widget(
+                  firm.address,
+                  style: const pw.TextStyle(fontSize: 6.5),
+                  maxWidth: usablePt,
+                  textAlign: pw.TextAlign.center,
+                ),
               ),
             if (firm.gstin.isNotEmpty)
               pw.Text(
@@ -800,17 +1040,24 @@ class PdfInvoiceService {
                     style: const pw.TextStyle(fontSize: 6.5)),
               ],
             ),
-            pw.Text('Party: ${doc.partyName}',
-                style: const pw.TextStyle(fontSize: 7)),
+            shaper.widget(
+              'Party: ${doc.partyName}',
+              style: const pw.TextStyle(fontSize: 7),
+              maxWidth: usablePt,
+            ),
             pw.Divider(borderStyle: pw.BorderStyle.dashed),
             ...doc.items.map((line) => pw.Padding(
-                  padding: const pw.EdgeInsets.symmetric(vertical: 2),
+                  padding: const pw.EdgeInsets.symmetric(vertical: 2.5),
                   child: pw.Column(
                     crossAxisAlignment: pw.CrossAxisAlignment.start,
                     children: [
-                      pw.Text(line.name,
-                          style: pw.TextStyle(
-                              fontSize: 7, fontWeight: pw.FontWeight.bold)),
+                      shaper.widget(
+                        line.name,
+                        style: pw.TextStyle(
+                            fontSize: 7.5, fontWeight: pw.FontWeight.bold),
+                        maxWidth: usablePt,
+                      ),
+                      pw.SizedBox(height: 1),
                       pw.Row(
                         mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                         children: [
@@ -865,9 +1112,9 @@ class PdfInvoiceService {
                   textAlign: pw.TextAlign.center),
             ],
             pw.SizedBox(height: 6),
-            pw.Text('Thank you for your business!',
+            pw.Text('Thank you for choosing ${firm.name}',
                 style:
-                    pw.TextStyle(fontSize: 7, fontWeight: pw.FontWeight.bold),
+                    pw.TextStyle(fontSize: 6.5, fontWeight: pw.FontWeight.bold),
                 textAlign: pw.TextAlign.center),
           ],
         ),
@@ -887,6 +1134,18 @@ class PdfInvoiceService {
     final theme = await _loadTheme();
     final pdf = pw.Document(theme: theme);
     final headerCol = PdfColor.fromInt(firm.invoiceAccentHex);
+    final shaper = _PdfUnicodeShaper();
+
+    await shaper.prepare(firm.name,
+        fontSize: 13, bold: true, colorArgb: 0xFF0F172A, maxWidth: 320);
+    for (final row in rows) {
+      for (final cell in row) {
+        if (_PdfUnicodeShaper.needsShaping(cell)) {
+          await shaper.prepare(cell,
+              fontSize: 7.5, colorArgb: 0xFF0F172A, maxWidth: 180);
+        }
+      }
+    }
 
     pdf.addPage(
       pw.MultiPage(
@@ -899,11 +1158,12 @@ class PdfInvoiceService {
               pw.Column(
                 crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: [
-                  pw.Text(firm.name,
+                  shaper.widget(firm.name,
                       style: pw.TextStyle(
-                          fontSize: 13, fontWeight: pw.FontWeight.bold)),
+                          fontSize: 13, fontWeight: pw.FontWeight.bold),
+                      maxWidth: 320),
                   pw.Text(
-                      'GSTIN: ${firm.gstin} • Printed ${AppFormatters.dateTime(DateTime.now())}',
+                      'GSTIN: ${firm.gstin} • Printed ${AppFormatters.dateTime(DateTime.now())} • My Buz',
                       style: pw.TextStyle(
                           fontSize: 8, color: PdfColor.fromHex('#64748B'))),
                 ],
@@ -946,18 +1206,36 @@ class PdfInvoiceService {
             ),
             pw.SizedBox(height: 10),
           ],
-          pw.TableHelper.fromTextArray(
+          pw.Table(
             border: pw.TableBorder.all(
                 color: PdfColor.fromHex('#CBD5E1'), width: 0.5),
-            headerDecoration: pw.BoxDecoration(color: headerCol),
-            headerStyle: pw.TextStyle(
-                color: PdfColors.white,
-                fontSize: 8,
-                fontWeight: pw.FontWeight.bold),
-            cellStyle: const pw.TextStyle(fontSize: 7.5),
-            cellPadding: const pw.EdgeInsets.all(4.5),
-            headers: headers,
-            data: rows,
+            children: [
+              pw.TableRow(
+                decoration: pw.BoxDecoration(color: headerCol),
+                children: headers
+                    .map((h) => pw.Padding(
+                          padding: const pw.EdgeInsets.all(4.5),
+                          child: pw.Text(h,
+                              style: pw.TextStyle(
+                                  color: PdfColors.white,
+                                  fontSize: 8,
+                                  fontWeight: pw.FontWeight.bold)),
+                        ))
+                    .toList(),
+              ),
+              ...rows.map((r) => pw.TableRow(
+                    children: r
+                        .map((c) => pw.Padding(
+                              padding: const pw.EdgeInsets.all(4.5),
+                              child: shaper.widget(
+                                c,
+                                style: const pw.TextStyle(fontSize: 7.5),
+                                maxWidth: 180,
+                              ),
+                            ))
+                        .toList(),
+                  )),
+            ],
           ),
         ],
       ),

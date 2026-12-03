@@ -384,22 +384,35 @@ class _AppShellState extends State<AppShell> {
                   if (isMobile) ...[
                     Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 5),
+                          horizontal: 9, vertical: 5),
                       decoration: BoxDecoration(
                         gradient: const LinearGradient(
                           colors: [AppPalette.crimson, AppPalette.indigo],
                         ),
-                        borderRadius: BorderRadius.circular(9),
+                        borderRadius: BorderRadius.circular(10),
                       ),
-                      child: const Text(
-                        'MB',
-                        style: TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w900,
-                            fontSize: 13),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'MB',
+                            style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w900,
+                                fontSize: 12),
+                          ),
+                          SizedBox(width: 5),
+                          Text(
+                            'My Buz',
+                            style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 11.5),
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(width: 10),
+                    const SizedBox(width: 8),
                   ],
                   Expanded(
                     child: InkWell(
@@ -622,11 +635,10 @@ class _AppShellState extends State<AppShell> {
                     AnimatedContainer(
                       duration: const Duration(milliseconds: 200),
                       width: _sidebarCollapsed ? 78 : 248,
-                      decoration: BoxDecoration(
-                        color: AppPalette.surface(context),
+                      decoration: const BoxDecoration(
+                        color: AppPalette.sidebarBg,
                         border: Border(
-                            right:
-                                BorderSide(color: AppPalette.border(context))),
+                            right: BorderSide(color: AppPalette.sidebarBorder)),
                       ),
                       child: Column(
                         children: [
@@ -640,12 +652,22 @@ class _AppShellState extends State<AppShell> {
                                   alignment: Alignment.center,
                                   decoration: BoxDecoration(
                                     gradient: const LinearGradient(
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
                                       colors: [
+                                        AppPalette.crimsonBright,
                                         AppPalette.crimson,
-                                        AppPalette.indigo,
                                       ],
                                     ),
                                     borderRadius: BorderRadius.circular(11),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: AppPalette.crimson
+                                            .withValues(alpha: 0.35),
+                                        blurRadius: 10,
+                                        offset: const Offset(0, 3),
+                                      ),
+                                    ],
                                   ),
                                   child: const Text(
                                     'MB',
@@ -666,15 +688,16 @@ class _AppShellState extends State<AppShell> {
                                         Text(
                                           'My Buz',
                                           style: TextStyle(
+                                            color: Colors.white,
                                             fontWeight: FontWeight.w900,
-                                            fontSize: 15.5,
+                                            fontSize: 16,
                                           ),
                                         ),
                                         Text(
-                                          'IGV Book Stall Edition',
+                                          'IGV Book Stall Suite',
                                           style: TextStyle(
                                             fontSize: 10.5,
-                                            color: AppPalette.crimson,
+                                            color: AppPalette.crimsonBright,
                                             fontWeight: FontWeight.w700,
                                           ),
                                         ),
@@ -684,6 +707,7 @@ class _AppShellState extends State<AppShell> {
                                 ],
                                 IconButton(
                                   visualDensity: VisualDensity.compact,
+                                  color: Colors.white70,
                                   onPressed: () => setState(() =>
                                       _sidebarCollapsed = !_sidebarCollapsed),
                                   icon: Icon(
@@ -737,13 +761,13 @@ class _AppShellState extends State<AppShell> {
                                       decoration: BoxDecoration(
                                         color: selected
                                             ? AppPalette.crimson
-                                                .withValues(alpha: 0.11)
+                                                .withValues(alpha: 0.22)
                                             : Colors.transparent,
                                         borderRadius: BorderRadius.circular(12),
                                         border: selected
                                             ? Border.all(
-                                                color: AppPalette.crimson
-                                                    .withValues(alpha: 0.25))
+                                                color: AppPalette.crimsonBright
+                                                    .withValues(alpha: 0.45))
                                             : null,
                                       ),
                                       child: Row(
@@ -754,8 +778,8 @@ class _AppShellState extends State<AppShell> {
                                                 : item.icon,
                                             size: 20,
                                             color: selected
-                                                ? AppPalette.brandRed(context)
-                                                : AppPalette.muted(context),
+                                                ? AppPalette.crimsonBright
+                                                : Colors.white60,
                                           ),
                                           if (!_sidebarCollapsed) ...[
                                             const SizedBox(width: 11),
@@ -768,10 +792,8 @@ class _AppShellState extends State<AppShell> {
                                                       ? FontWeight.w800
                                                       : FontWeight.w500,
                                                   color: selected
-                                                      ? AppPalette.brandRed(
-                                                          context)
-                                                      : AppPalette.text(
-                                                          context),
+                                                      ? Colors.white
+                                                      : Colors.white70,
                                                 ),
                                               ),
                                             ),
@@ -790,16 +812,16 @@ class _AppShellState extends State<AppShell> {
                               child: Container(
                                 padding: const EdgeInsets.all(10),
                                 decoration: BoxDecoration(
-                                  color: AppPalette.surfaceAlt(context),
+                                  color: AppPalette.sidebarSurface,
                                   borderRadius: BorderRadius.circular(12),
                                   border: Border.all(
-                                      color: AppPalette.border(context)),
+                                      color: AppPalette.sidebarBorder),
                                 ),
                                 child: Row(
                                   children: [
                                     const CircleAvatar(
                                       radius: 14,
-                                      backgroundColor: AppPalette.indigo,
+                                      backgroundColor: AppPalette.crimson,
                                       child: Icon(Icons.verified_user_rounded,
                                           size: 14, color: Colors.white),
                                     ),
@@ -812,16 +834,16 @@ class _AppShellState extends State<AppShell> {
                                           Text(
                                             store.activeStaff.name,
                                             style: const TextStyle(
+                                                color: Colors.white,
                                                 fontSize: 11.5,
                                                 fontWeight: FontWeight.w700),
                                             overflow: TextOverflow.ellipsis,
                                           ),
                                           Text(
                                             '${store.activeStaff.role} • F2 POS',
-                                            style: TextStyle(
+                                            style: const TextStyle(
                                                 fontSize: 10,
-                                                color:
-                                                    AppPalette.muted(context)),
+                                                color: Colors.white60),
                                           ),
                                         ],
                                       ),

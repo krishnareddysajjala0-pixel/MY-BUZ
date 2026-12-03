@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../data/igv_books_catalog.dart';
 import '../models/document.dart';
 import '../state/app_store.dart';
 import '../theme/app_theme.dart';
@@ -127,113 +128,194 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
-        // Top Welcome Banner + Period Switcher
-        Wrap(
-          spacing: 12,
-          runSpacing: 12,
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      store.activeFirm.name,
-                      style: TextStyle(
-                        fontSize: 21,
-                        fontWeight: FontWeight.w800,
-                        color: AppPalette.text(context),
-                        letterSpacing: -0.3,
-                      ),
-                    ),
-                    const ProBadge(text: 'ALL PRO FEATURES'),
-                  ],
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  '${store.activeFirm.tagline} • ${store.items.length} Books in Catalog',
-                  style: TextStyle(
-                      fontSize: 13, color: AppPalette.muted(context)),
-                ),
+        // Aurora Executive Hero Command Banner (Distinctive My Buz Header)
+        Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(22),
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Color(0xFF0A162E),
+                Color(0xFF0F3D75),
+                Color(0xFF0D9488),
               ],
             ),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: ['Today', 'Last 7 Days', 'This Month', 'All Time']
-                  .map((p) => ChoiceChip(
-                        label: Text(p),
-                        selected: _period == p,
-                        onSelected: (_) => setState(() => _period = p),
-                      ))
-                  .toList(),
-            ),
-          ],
-        ),
-        const SizedBox(height: 18),
-
-        // Quick Actions Ribbon
-        PremiumCard(
-          padding: const EdgeInsets.all(14),
-          child: Wrap(
-            spacing: 10,
-            runSpacing: 10,
+            boxShadow: [
+              BoxShadow(
+                color: AppPalette.indigo.withValues(alpha: 0.25),
+                blurRadius: 24,
+                offset: const Offset(0, 10),
+              ),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              ElevatedButton.icon(
-                onPressed: () => CreateDocumentScreen.open(
-                  context,
-                  store: store,
-                  docType: DocType.saleInvoice,
-                ),
-                icon: const Icon(Icons.add_circle_outline_rounded, size: 18),
-                label: const Text('New Sale Invoice'),
+              Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            store.activeFirm.name,
+                            style: const TextStyle(
+                              fontSize: 21,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.white,
+                              letterSpacing: -0.3,
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 9, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.16),
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.28)),
+                            ),
+                            child: const Text(
+                              'MY BUZ PRO SUITE',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.6,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${store.activeFirm.tagline} • ${store.items.length} Books Live',
+                        style: const TextStyle(
+                            fontSize: 12.5, color: Colors.white70),
+                      ),
+                    ],
+                  ),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: ['Today', 'Last 7 Days', 'This Month', 'All Time']
+                        .map((p) {
+                      final active = _period == p;
+                      return ChoiceChip(
+                        label: Text(
+                          p,
+                          style: TextStyle(
+                            color: active ? AppPalette.indigo : Colors.white,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 12,
+                          ),
+                        ),
+                        selected: active,
+                        backgroundColor: Colors.white.withValues(alpha: 0.12),
+                        selectedColor: Colors.white,
+                        side: BorderSide(
+                            color: Colors.white.withValues(alpha: 0.25)),
+                        onSelected: (_) => setState(() => _period = p),
+                      );
+                    }).toList(),
+                  ),
+                ],
               ),
-              FilledButton.icon(
-                onPressed: widget.onOpenPos,
-                icon: const Icon(Icons.point_of_sale_rounded, size: 18),
-                label: const Text('POS Quick Bill'),
-              ),
-              OutlinedButton.icon(
-                onPressed: () => PaymentDialog.show(
-                  context,
-                  store: store,
-                  type: 'payment_in',
-                ),
-                icon: const Icon(Icons.south_west_rounded,
-                    size: 17, color: AppPalette.emerald),
-                label: const Text('Payment In'),
-              ),
-              OutlinedButton.icon(
-                onPressed: () => CreateDocumentScreen.open(
-                  context,
-                  store: store,
-                  docType: DocType.purchaseBill,
-                ),
-                icon: const Icon(Icons.shopping_bag_outlined, size: 17),
-                label: const Text('Purchase Bill'),
-              ),
-              OutlinedButton.icon(
-                onPressed: () => CreateDocumentScreen.open(
-                  context,
-                  store: store,
-                  docType: DocType.estimate,
-                ),
-                icon: const Icon(Icons.request_quote_outlined, size: 17),
-                label: const Text('Quotation'),
-              ),
-              OutlinedButton.icon(
-                onPressed: () => CreateDocumentScreen.open(
-                  context,
-                  store: store,
-                  docType: DocType.expense,
-                ),
-                icon: const Icon(Icons.receipt_long_outlined, size: 17),
-                label: const Text('Add Expense'),
+              const SizedBox(height: 16),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      foregroundColor: AppPalette.indigo,
+                    ),
+                    onPressed: () => CreateDocumentScreen.open(
+                      context,
+                      store: store,
+                      docType: DocType.saleInvoice,
+                    ),
+                    icon: const Icon(Icons.add_circle_outline_rounded, size: 18),
+                    label: const Text('New Sale Invoice'),
+                  ),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      side: BorderSide(
+                          color: Colors.white.withValues(alpha: 0.4)),
+                    ),
+                    onPressed: widget.onOpenPos,
+                    icon: const Icon(Icons.point_of_sale_rounded, size: 18),
+                    label: const Text('POS Quick Bill'),
+                  ),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      side: BorderSide(
+                          color: Colors.white.withValues(alpha: 0.4)),
+                    ),
+                    onPressed: () => PaymentDialog.show(
+                      context,
+                      store: store,
+                      type: 'payment_in',
+                    ),
+                    icon: const Icon(Icons.south_west_rounded, size: 17),
+                    label: const Text('Payment In'),
+                  ),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      side: BorderSide(
+                          color: Colors.white.withValues(alpha: 0.4)),
+                    ),
+                    onPressed: () => CreateDocumentScreen.open(
+                      context,
+                      store: store,
+                      docType: DocType.purchaseBill,
+                    ),
+                    icon: const Icon(Icons.shopping_bag_outlined, size: 17),
+                    label: const Text('Purchase Bill'),
+                  ),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      side: BorderSide(
+                          color: Colors.white.withValues(alpha: 0.4)),
+                    ),
+                    onPressed: () => CreateDocumentScreen.open(
+                      context,
+                      store: store,
+                      docType: DocType.estimate,
+                    ),
+                    icon: const Icon(Icons.request_quote_outlined, size: 17),
+                    label: const Text('Quotation'),
+                  ),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      side: BorderSide(
+                          color: Colors.white.withValues(alpha: 0.4)),
+                    ),
+                    onPressed: () => CreateDocumentScreen.open(
+                      context,
+                      store: store,
+                      docType: DocType.expense,
+                    ),
+                    icon: const Icon(Icons.receipt_long_outlined, size: 17),
+                    label: const Text('Add Expense'),
+                  ),
+                ],
               ),
             ],
           ),
@@ -618,6 +700,93 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ],
             );
           },
+        ),
+        const SizedBox(height: 18),
+
+        // IGV 5-Language Book Distribution (Distinctive My Buz Catalog Widget)
+        PremiumCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SectionHeader(
+                title: 'IGV 5-Language Book Catalog Pulse',
+                subtitle: 'Tap to inspect rack stock across all 223 publications',
+                trailing: TextButton(
+                  onPressed: () => widget.onNavigate(2),
+                  child: const Text('Browse Catalog →'),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 12,
+                runSpacing: 10,
+                children: IgvBooksCatalog.languages.map((lang) {
+                  final count = store.items
+                      .where((it) => it.category == 'Books - ${lang.name}')
+                      .length;
+                  final copies = store.items
+                      .where((it) => it.category == 'Books - ${lang.name}')
+                      .fold<int>(0, (s, it) => s + it.currentStock.toInt());
+                  final col = Color(lang.colorHex);
+                  return InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: () => widget.onNavigate(2),
+                    child: Container(
+                      width: 210,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: col.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: col.withValues(alpha: 0.25)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                '${lang.name} (${lang.nativeLabel})',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 13,
+                                  color: col,
+                                ),
+                              ),
+                              Text(
+                                '$count titles',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppPalette.text(context),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          LinearProgressIndicator(
+                            value: store.items.isEmpty
+                                ? 0
+                                : (count / store.items.length).clamp(0.05, 1.0),
+                            color: col,
+                            backgroundColor: col.withValues(alpha: 0.15),
+                            minHeight: 6,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '$copies copies in stock',
+                            style: TextStyle(
+                                fontSize: 11, color: AppPalette.muted(context)),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ],
+          ),
         ),
       ],
     );

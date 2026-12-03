@@ -445,7 +445,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                         const SectionHeader(
                           title: 'Unlocked Paid / Pro Modules',
                           subtitle:
-                              'All Vyapar Gold & Platinum capabilities included free',
+                              'All My Buz Gold & Platinum capabilities included free',
                         ),
                         const SizedBox(height: 8),
                         _toggle(

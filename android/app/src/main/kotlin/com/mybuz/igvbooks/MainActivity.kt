@@ -1,4 +1,4 @@
-package com.vyaparpro.vyapar_pro
+package com.mybuz.igvbooks
 
 import io.flutter.embedding.android.FlutterActivity
 

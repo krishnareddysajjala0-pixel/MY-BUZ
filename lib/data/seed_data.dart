@@ -36,8 +36,8 @@ class SeedData {
           signatureText: 'For IGV Book Stall',
           termsAndConditions:
               '1. Printed books (HSN 4901) are 0% GST exempt.\n2. Books once sold can be exchanged within 7 days if unused.',
-          defaultInvoiceTheme: 'vyapar_crimson',
-          invoiceAccentHex: 0xFFE11D48,
+          defaultInvoiceTheme: 'mybuz_signature',
+          invoiceAccentHex: 0xFF0D9488,
           onlineStoreSlug: 'igv-book-stall',
           onlineStoreDescription:
               'Complete 223-book spiritual & philosophical collection across Telugu, Kannada, Odia, Urdu & Hindi.',
