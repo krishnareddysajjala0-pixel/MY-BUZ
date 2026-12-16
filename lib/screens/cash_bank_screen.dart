@@ -201,8 +201,11 @@ class _CashBankScreenState extends State<CashBankScreen>
                   initialValue: from,
                   decoration: const InputDecoration(labelText: 'From Account'),
                   items: [
-                    const DropdownMenuItem(
-                        value: 'cash', child: Text('Book Stall Cash Counter')),
+                    DropdownMenuItem(
+                        value: 'cash',
+                        child: Text(widget.store.cleanStart
+                            ? 'Cash Counter (Drawer)'
+                            : 'Book Stall Cash Counter')),
                     ...banks.map((b) => DropdownMenuItem(
                         value: b.id, child: Text(b.accountName))),
                   ],
@@ -215,8 +218,11 @@ class _CashBankScreenState extends State<CashBankScreen>
                   initialValue: to,
                   decoration: const InputDecoration(labelText: 'To Account'),
                   items: [
-                    const DropdownMenuItem(
-                        value: 'cash', child: Text('Book Stall Cash Counter')),
+                    DropdownMenuItem(
+                        value: 'cash',
+                        child: Text(widget.store.cleanStart
+                            ? 'Cash Counter (Drawer)'
+                            : 'Book Stall Cash Counter')),
                     ...banks.map((b) => DropdownMenuItem(
                         value: b.id, child: Text(b.accountName))),
                   ],
@@ -574,8 +580,11 @@ class _CashBankScreenState extends State<CashBankScreen>
                         child: const Icon(Icons.payments_outlined,
                             color: AppPalette.emerald),
                       ),
-                      title: const Text('Book Stall Cash Counter (Cash in Hand)',
-                          style: TextStyle(fontWeight: FontWeight.w700)),
+                      title: Text(
+                          store.cleanStart
+                              ? 'Cash Drawer (Cash in Hand)'
+                              : 'Book Stall Cash Counter (Cash in Hand)',
+                          style: const TextStyle(fontWeight: FontWeight.w700)),
                       subtitle: const Text(
                           'Live cash drawer including counter bills & adjustments'),
                       trailing: Wrap(

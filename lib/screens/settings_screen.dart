@@ -8,6 +8,7 @@ import '../state/app_store.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
 import '../widgets/premium_widgets.dart';
+import '../widgets/supabase_panel.dart';
 
 class SettingsScreen extends StatefulWidget {
   final AppStore store;
@@ -212,6 +213,8 @@ class _SettingsScreenState extends State<SettingsScreen>
     final firm = store.activeFirm;
     if (firm.id != _loadedFirmId) {
       _initControllers(firm);
+    } else if (_emailCtrl.text.isEmpty && firm.email.isNotEmpty) {
+      _emailCtrl.text = firm.email;
     }
 
     return Column(
@@ -611,14 +614,18 @@ class _SettingsScreenState extends State<SettingsScreen>
               ListView(
                 padding: const EdgeInsets.all(20),
                 children: [
+                  SupabaseSyncCard(store: store),
+                  const SizedBox(height: 16),
                   PremiumCard(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const SectionHeader(
-                          title: 'Multi-Device Backup & IGV Book Stall Data',
+                        SectionHeader(
+                          title: store.cleanStart
+                              ? 'Download, Share & Restore Backup File'
+                              : 'Download, Share & Restore Backup File',
                           subtitle:
-                              'Export JSON backup for another device or reset catalog',
+                              'Save a .json backup copy to your phone/PC or share via WhatsApp, Email, Telegram, or any app',
                         ),
                         const SizedBox(height: 14),
                         Wrap(
@@ -626,21 +633,24 @@ class _SettingsScreenState extends State<SettingsScreen>
                           runSpacing: 10,
                           children: [
                             ElevatedButton.icon(
-                              onPressed: () async {
-                                await store.triggerCloudSync();
-                                if (context.mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                        content: Text(
-                                            'All IGV Book Stall records synced & persisted!')),
-                                  );
-                                }
-                              },
-                              icon: const Icon(Icons.cloud_done_outlined,
-                                  size: 17),
-                              label: const Text('Sync Now'),
+                              onPressed: () =>
+                                  BackupFileActions.downloadBackup(context, store),
+                              icon: const Icon(Icons.download_rounded, size: 17),
+                              label: const Text('Download Backup (.json)'),
                             ),
                             FilledButton.icon(
+                              onPressed: () =>
+                                  BackupFileActions.shareBackup(context, store),
+                              icon: const Icon(Icons.share_rounded, size: 17),
+                              label: const Text('Share (WhatsApp / Any)'),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: () =>
+                                  BackupFileActions.restoreFromFile(context, store),
+                              icon: const Icon(Icons.folder_open_rounded, size: 17),
+                              label: const Text('Restore Backup File'),
+                            ),
+                            OutlinedButton.icon(
                               onPressed: () {
                                 final jsonStr = const JsonEncoder.withIndent('  ')
                                     .convert(store.toBackupJson());
@@ -651,28 +661,66 @@ class _SettingsScreenState extends State<SettingsScreen>
                                           'Complete JSON backup copied to clipboard!')),
                                 );
                               },
-                              icon: const Icon(Icons.download_rounded, size: 17),
-                              label: const Text('Copy Full JSON Backup'),
+                              icon: const Icon(Icons.copy_rounded, size: 17),
+                              label: const Text('Copy JSON'),
                             ),
                             OutlinedButton.icon(
                               onPressed: _openImportBackupDialog,
-                              icon: const Icon(Icons.upload_rounded, size: 17),
-                              label: const Text('Restore JSON Backup'),
+                              icon: const Icon(Icons.paste_rounded, size: 17),
+                              label: const Text('Paste JSON'),
                             ),
-                            OutlinedButton.icon(
-                              onPressed: () async {
-                                await store.resetToDemoData();
-                                if (context.mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                        content: Text(
-                                            'Restored clean IGV Book Stall 223-book dataset!')),
+                            if (store.cleanStart)
+                              OutlinedButton.icon(
+                                onPressed: () async {
+                                  final confirmed = await showDialog<bool>(
+                                    context: context,
+                                    builder: (ctx) => AlertDialog(
+                                      title: const Text('Clear All Business Data?'),
+                                      content: const Text(
+                                        'This erases all items, parties, invoices, payments & bank accounts so you can start completely fresh.',
+                                      ),
+                                      actions: [
+                                        TextButton(
+                                          onPressed: () =>
+                                              Navigator.pop(ctx, false),
+                                          child: const Text('Cancel'),
+                                        ),
+                                        ElevatedButton(
+                                          onPressed: () =>
+                                              Navigator.pop(ctx, true),
+                                          child: const Text('Clear Everything'),
+                                        ),
+                                      ],
+                                    ),
                                   );
-                                }
-                              },
-                              icon: const Icon(Icons.restore_rounded, size: 17),
-                              label: const Text('Reset IGV Book Stall Data'),
-                            ),
+                                  if (confirmed == true) {
+                                    await store.clearAllToCleanSlate(
+                                      businessName: 'My Business',
+                                      showOnboarding: true,
+                                    );
+                                  }
+                                },
+                                icon: const Icon(Icons.delete_sweep_outlined,
+                                    size: 17),
+                                label:
+                                    const Text('Clear All Data & Start Fresh'),
+                              )
+                            else
+                              OutlinedButton.icon(
+                                onPressed: () async {
+                                  await store.resetToDemoData();
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                          content: Text(
+                                              'Restored clean IGV Book Stall 223-book dataset!')),
+                                    );
+                                  }
+                                },
+                                icon:
+                                    const Icon(Icons.restore_rounded, size: 17),
+                                label: const Text('Reset IGV Book Stall Data'),
+                              ),
                           ],
                         ),
                       ],

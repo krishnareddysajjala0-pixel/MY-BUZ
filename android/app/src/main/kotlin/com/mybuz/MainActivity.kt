@@ -1,4 +1,4 @@
-package com.mybuz.igvbooks
+package com.mybuz
 
 import io.flutter.embedding.android.FlutterActivity
 

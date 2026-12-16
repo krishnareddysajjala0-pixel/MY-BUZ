@@ -170,16 +170,15 @@ class PremiumCard extends StatelessWidget {
         color: AppPalette.surface(context),
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: borderColor ?? AppPalette.border(context)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black
-                .withValues(alpha: AppPalette.isDark(context) ? 0.25 : 0.03),
-            blurRadius: 16,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        boxShadow: AppPalette.cardShadow(context),
       ),
-      child: Padding(padding: padding, child: child),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(18),
+        child: Material(
+          type: MaterialType.transparency,
+          child: Padding(padding: padding, child: child),
+        ),
+      ),
     );
   }
 }
@@ -312,36 +311,55 @@ class SectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final textCol = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: TextStyle(
+                color: AppPalette.text(context),
+                fontSize: 16.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            if (subtitle != null) ...[
+              const SizedBox(height: 2),
               Text(
-                title,
+                subtitle!,
                 style: TextStyle(
-                  color: AppPalette.text(context),
-                  fontSize: 16.5,
-                  fontWeight: FontWeight.w700,
+                  color: AppPalette.muted(context),
+                  fontSize: 12.5,
                 ),
               ),
-              if (subtitle != null) ...[
-                const SizedBox(height: 2),
-                Text(
-                  subtitle!,
-                  style: TextStyle(
-                    color: AppPalette.muted(context),
-                    fontSize: 12.5,
-                  ),
-                ),
-              ],
             ],
-          ),
-        ),
-        ?trailing,
-      ],
+          ],
+        );
+        if (trailing == null) return textCol;
+        if (constraints.maxWidth < 540) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              textCol,
+              const SizedBox(height: 10),
+              trailing!,
+            ],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(child: textCol),
+            const SizedBox(width: 12),
+            ConstrainedBox(
+              constraints:
+                  BoxConstraints(maxWidth: constraints.maxWidth * 0.55),
+              child: trailing!,
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -365,20 +383,20 @@ class EmptyStateView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              padding: const EdgeInsets.all(18),
+              padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
                 color: AppPalette.primaryAccent(context).withValues(alpha: 0.1),
                 shape: BoxShape.circle,
               ),
-              child: Icon(icon, size: 36, color: AppPalette.primaryAccent(context)),
+              child: Icon(icon, size: 32, color: AppPalette.primaryAccent(context)),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
             Text(
               title,
               style: TextStyle(
@@ -395,7 +413,7 @@ class EmptyStateView extends StatelessWidget {
               textAlign: TextAlign.center,
             ),
             if (ctaLabel != null && onCta != null) ...[
-              const SizedBox(height: 18),
+              const SizedBox(height: 14),
               ElevatedButton.icon(
                 onPressed: onCta,
                 icon: const Icon(Icons.add_rounded, size: 18),

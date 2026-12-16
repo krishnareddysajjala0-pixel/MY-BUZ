@@ -42,45 +42,47 @@ class _ReportsScreenState extends State<ReportsScreen> {
   String _selectedReport = 'Sale Report';
   String _period = 'All Time';
 
-  static const Map<String, List<String>> _catalog = {
-    'Transactions': [
-      'Sale Report',
-      'Purchase Report',
-      'Day Book',
-      'All Transactions',
-      'Profit & Loss',
-      'Bill-Wise Profit',
-      'Cash Flow',
-      'Balance Sheet',
-      'Trial Balance',
-    ],
-    'GST & Compliance': [
-      'GSTR-1 (Sales)',
-      'GSTR-2 (Purchases / ITC)',
-      'GSTR-3B Summary',
-      'HSN-Wise Sales',
-      'E-Invoice IRN Register',
-      'E-Way Bill Register',
-      'TCS / TDS Summary',
-    ],
-    'Party Reports': [
-      'All Parties Balance',
-      'Party-Wise Profit & Loss',
-      'Receivable Ageing',
-    ],
-    'Book Stock Reports': [
-      'Stock Valuation Summary',
-      'Language-Wise Book Summary',
-      'Item-Wise Profit & Loss',
-      'Low Stock Summary',
-      'Godown / Rack Stock',
-    ],
-    'Expense & Banking': [
-      'Expense Report',
-      'Payment Mode Breakdown',
-      'Discount Report',
-    ],
-  };
+  Map<String, List<String>> _catalogFor(AppStore store) => {
+        'Transactions': const [
+          'Sale Report',
+          'Purchase Report',
+          'Day Book',
+          'All Transactions',
+          'Profit & Loss',
+          'Bill-Wise Profit',
+          'Cash Flow',
+          'Balance Sheet',
+          'Trial Balance',
+        ],
+        'GST & Compliance': const [
+          'GSTR-1 (Sales)',
+          'GSTR-2 (Purchases / ITC)',
+          'GSTR-3B Summary',
+          'HSN-Wise Sales',
+          'E-Invoice IRN Register',
+          'E-Way Bill Register',
+          'TCS / TDS Summary',
+        ],
+        'Party Reports': const [
+          'All Parties Balance',
+          'Party-Wise Profit & Loss',
+          'Receivable Ageing',
+        ],
+        store.cleanStart ? 'Inventory Stock Reports' : 'Book Stock Reports': [
+          'Stock Valuation Summary',
+          store.cleanStart
+              ? 'Category-Wise Stock Summary'
+              : 'Language-Wise Book Summary',
+          'Item-Wise Profit & Loss',
+          'Low Stock Summary',
+          'Godown / Rack Stock',
+        ],
+        'Expense & Banking': const [
+          'Expense Report',
+          'Payment Mode Breakdown',
+          'Discount Report',
+        ],
+      };
 
   DateTime? get _fromDate {
     final now = DateTime.now();
@@ -387,7 +389,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
             .fold<double>(0, (s, d) => s + d.totalTax);
         return _ReportData(
           title: 'GSTR-3B Consolidated Summary',
-          subtitle: 'Note: Printed Books (HSN 4901) are 0% GST Exempt',
+          subtitle: store.cleanStart
+              ? 'GST output & input tax summary by HSN/SAC code'
+              : 'Note: Printed Books (HSN 4901) are 0% GST Exempt',
           summaries: [
             'Output Tax: ${AppFormatters.currency(outTax)}',
             'Eligible ITC: ${AppFormatters.currency(inTax)}',
@@ -432,7 +436,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
         }
         return _ReportData(
           title: 'HSN-Wise Summary of Outward Supplies',
-          subtitle: 'HSN 4901 = Printed Books',
+          subtitle: store.cleanStart
+              ? 'Taxable value & GST breakdown by HSN/SAC code'
+              : 'HSN 4901 = Printed Books',
           summaries: ['HSN Codes: ${hsn.length}'],
           headers: const ['HSN / SAC', 'Total Qty', 'Taxable Value', 'Total Tax'],
           rows: hsn.entries
@@ -538,22 +544,32 @@ class _ReportsScreenState extends State<ReportsScreen> {
           }).toList(),
         );
 
+      case 'Category-Wise Stock Summary':
       case 'Language-Wise Book Summary':
+        final clean = store.cleanStart;
         final map = <String, List<double>>{};
         for (final it in store.items) {
-          final lang = it.category.replaceAll('Books - ', '');
-          final cur = map.putIfAbsent(lang, () => [0, 0, 0]);
+          final groupName = clean
+              ? (it.category.trim().isEmpty ? 'General' : it.category.trim())
+              : it.category.replaceAll('Books - ', '');
+          final cur = map.putIfAbsent(groupName, () => [0, 0, 0]);
           cur[0] += 1;
           cur[1] += it.currentStock;
           cur[2] += it.stockValue;
         }
         return _ReportData(
-          title: 'IGV Book Stall — Language-Wise Catalog Summary',
-          subtitle: '${store.items.length} total books across ${map.length} languages',
+          title: clean
+              ? '${store.activeFirm.name} — Category-Wise Stock Summary'
+              : 'IGV Book Stall — Language-Wise Catalog Summary',
+          subtitle: clean
+              ? '${store.items.length} total items across ${map.length} categories'
+              : '${store.items.length} total books across ${map.length} languages',
           summaries: [
             'Total Valuation: ${AppFormatters.currency(store.totalStockValue)}',
           ],
-          headers: const ['Language', 'Titles Count', 'Total Copies', 'Stock Value (Cost)'],
+          headers: clean
+              ? const ['Category', 'Items Count', 'Total Qty', 'Stock Value (Cost)']
+              : const ['Language', 'Titles Count', 'Total Copies', 'Stock Value (Cost)'],
           rows: map.entries
               .map((e) => [
                     e.key,
@@ -568,21 +584,24 @@ class _ReportsScreenState extends State<ReportsScreen> {
       case 'Low Stock Summary':
       case 'Item-Wise Profit & Loss':
       case 'Godown / Rack Stock':
+        final clean = store.cleanStart;
         final items = _selectedReport == 'Low Stock Summary'
             ? store.lowStockItems
             : store.items;
         return _ReportData(
           title: _selectedReport,
-          subtitle: '${items.length} books',
+          subtitle: '${items.length} ${clean ? 'items' : 'books'}',
           summaries: [
             'Total Valuation: ${AppFormatters.currency(store.totalStockValue)}',
           ],
-          headers: const ['Code', 'Title', 'Category', 'Stock', 'MRP', 'Cost', 'Value'],
+          headers: clean
+              ? const ['Code', 'Item Name', 'Category', 'Stock', 'MRP', 'Cost', 'Value']
+              : const ['Code', 'Title', 'Category', 'Stock', 'MRP', 'Cost', 'Value'],
           rows: items
               .map((it) => [
                     it.itemCode,
                     it.name,
-                    it.category.replaceAll('Books - ', ''),
+                    clean ? it.category : it.category.replaceAll('Books - ', ''),
                     '${it.currentStock.toInt()} ${it.baseUnit}',
                     AppFormatters.currency(it.salePrice, decimals: false),
                     AppFormatters.currency(it.purchasePrice, decimals: false),
@@ -678,7 +697,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
             ],
           ),
           const SizedBox(height: 12),
-          ..._catalog.entries.map((group) => Column(
+          ..._catalogFor(widget.store).entries.map((group) => Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Padding(
@@ -734,10 +753,16 @@ class _ReportsScreenState extends State<ReportsScreen> {
       children: [
         if (!isWide) ...[
           DropdownButtonFormField<String>(
-            initialValue: _selectedReport,
+            initialValue: _catalogFor(widget.store)
+                    .values
+                    .expand((e) => e)
+                    .contains(_selectedReport)
+                ? _selectedReport
+                : 'Sale Report',
             isExpanded: true,
             decoration: const InputDecoration(labelText: 'Select Report'),
-            items: _catalog.values
+            items: _catalogFor(widget.store)
+                .values
                 .expand((e) => e)
                 .map((r) => DropdownMenuItem(
                     value: r,

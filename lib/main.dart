@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'screens/onboarding_screen.dart';
 import 'state/app_store.dart';
 import 'theme/app_theme.dart';
 import 'widgets/app_shell.dart';
@@ -26,8 +27,23 @@ class _MyBuzAppState extends State<MyBuzApp> {
     super.initState();
     _store = widget.storeOverride ?? AppStore();
     if (!_store.isLoaded) {
-      _store.init();
+      if (widget.storeOverride == null) {
+        _bootstrapWithCloud();
+      } else {
+        _store.init();
+      }
     }
+  }
+
+  Future<void> _bootstrapWithCloud() async {
+    try {
+      await _store.supabaseService
+          .ensureInitialized()
+          .timeout(const Duration(seconds: 5));
+    } catch (_) {
+      // Continue offline immediately if network is unavailable
+    }
+    await _store.init();
   }
 
   @override
@@ -36,14 +52,15 @@ class _MyBuzAppState extends State<MyBuzApp> {
       animation: _store,
       builder: (context, _) {
         return MaterialApp(
-          title: 'My Buz — IGV Book Stall',
+          title: _store.cleanStart
+              ? 'My Buz — GST Billing & Accounting'
+              : 'My Buz — IGV Book Stall',
           debugShowCheckedModeBanner: false,
           theme: AppTheme.light(),
           darkTheme: AppTheme.dark(),
           themeMode: _store.themeMode,
-          home: _store.isLoaded
-              ? AppShell(store: _store)
-              : const Scaffold(
+          home: !_store.isLoaded
+              ? const Scaffold(
                   body: Center(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -51,13 +68,16 @@ class _MyBuzAppState extends State<MyBuzApp> {
                         CircularProgressIndicator(),
                         SizedBox(height: 16),
                         Text(
-                          'Loading My Buz • IGV Book Stall...',
+                          'Loading My Buz...',
                           style: TextStyle(fontWeight: FontWeight.w700),
                         ),
                       ],
                     ),
                   ),
-                ),
+                )
+              : (_store.needsOnboarding
+                  ? OnboardingScreen(store: _store)
+                  : AppShell(store: _store)),
         );
       },
     );

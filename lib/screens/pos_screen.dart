@@ -80,7 +80,9 @@ class _PosScreenState extends State<PosScreen> {
             mrp: item.mrp,
             gstRate: item.gstRate,
             purchaseCostAtSale: item.purchasePrice,
-            godownId: item.godownStock.keys.firstOrNull ?? 'gd_te',
+            godownId: item.godownStock.keys.firstOrNull ??
+                widget.store.godowns.firstOrNull?.id ??
+                'gd_1',
           ),
           isInterState: false,
           rateIncludesTax: item.salePriceIncludesTax,
@@ -140,7 +142,8 @@ class _PosScreenState extends State<PosScreen> {
       docType: DocType.posBill,
       date: DateTime.now(),
       partyId: party?.id ?? '',
-      partyName: party?.name ?? 'Walk-in Book Stall Reader',
+      partyName: party?.name ??
+          (store.cleanStart ? 'Walk-in Customer' : 'Walk-in Book Stall Reader'),
       partyPhone: party?.phone ?? '',
       partyState: party?.state ?? firm.state,
       placeOfSupply: '${firm.stateCode}-${firm.state}',
@@ -173,8 +176,12 @@ class _PosScreenState extends State<PosScreen> {
   @override
   Widget build(BuildContext context) {
     final store = widget.store;
+    final clean = store.cleanStart;
     final books = store.items.where((it) {
-      if (_lang != 'All' && it.category != 'Books - $_lang') return false;
+      if (_lang != 'All' &&
+          (clean ? it.category.trim() != _lang : it.category != 'Books - $_lang')) {
+        return false;
+      }
       if (_search.isEmpty) return true;
       final q = _search.toLowerCase();
       return it.name.toLowerCase().contains(q) ||
@@ -191,10 +198,11 @@ class _PosScreenState extends State<PosScreen> {
               Expanded(
                 child: TextField(
                   controller: _searchCtrl,
-                  decoration: const InputDecoration(
-                    prefixIcon: Icon(Icons.qr_code_scanner_rounded),
-                    hintText:
-                        'Scan barcode or type book title / code (Press Enter to quick-add)...',
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(Icons.qr_code_scanner_rounded),
+                    hintText: clean
+                        ? 'Scan barcode or search item name / SKU (Enter to quick-add)...'
+                        : 'Scan barcode or type book title / code (Press Enter to quick-add)...',
                   ),
                   onChanged: (v) => setState(() => _search = v),
                   onSubmitted: (v) {
@@ -241,20 +249,49 @@ class _PosScreenState extends State<PosScreen> {
                 onSelected: (_) => setState(() => _lang = 'All'),
               ),
               const SizedBox(width: 6),
-              ...IgvBooksCatalog.languages.map((l) => Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: ChoiceChip(
-                      label: Text('${l.name} (${l.nativeLabel})'),
-                      selected: _lang == l.name,
-                      onSelected: (_) => setState(() => _lang = l.name),
-                    ),
-                  )),
+              if (clean)
+                ...(store.items
+                        .map((it) => it.category.trim())
+                        .where((c) => c.isNotEmpty)
+                        .toSet()
+                        .toList()
+                      ..sort())
+                    .map((c) => Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: ChoiceChip(
+                            label: Text(c),
+                            selected: _lang == c,
+                            onSelected: (_) => setState(() => _lang = c),
+                          ),
+                        ))
+              else
+                ...IgvBooksCatalog.languages.map((l) => Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: ChoiceChip(
+                        label: Text('${l.name} (${l.nativeLabel})'),
+                        selected: _lang == l.name,
+                        onSelected: (_) => setState(() => _lang = l.name),
+                      ),
+                    )),
             ],
           ),
         ),
         const SizedBox(height: 10),
         Expanded(
-          child: LayoutBuilder(
+          child: books.isEmpty
+              ? EmptyStateView(
+                  icon: Icons.point_of_sale_outlined,
+                  title: store.items.isEmpty
+                      ? 'No Items in Catalog Yet'
+                      : 'No Matching Items',
+                  message: store.items.isEmpty
+                      ? 'Add items in Inventory first, then tap or scan barcodes here to generate quick POS bills.'
+                      : 'Try clearing your search or category filter.',
+                  ctaLabel: store.items.isEmpty ? 'Go to Inventory' : null,
+                  onCta:
+                      store.items.isEmpty ? () => store.setNavIndex(2) : null,
+                )
+              : LayoutBuilder(
             builder: (ctx, box) {
               final cols = box.maxWidth >= 900
                   ? 4
@@ -355,7 +392,9 @@ class _PosScreenState extends State<PosScreen> {
                               const SizedBox(width: 6),
                               Expanded(
                                 child: Text(
-                                  b.category.replaceAll('Books - ', ''),
+                                  clean
+                                      ? b.category
+                                      : b.category.replaceAll('Books - ', ''),
                                   textAlign: TextAlign.end,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
@@ -429,7 +468,8 @@ class _PosScreenState extends State<PosScreen> {
                     ? _selectedPartyId
                     : null,
             isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Reader / Customer'),
+            decoration: InputDecoration(
+                labelText: clean ? 'Customer (Optional)' : 'Reader / Customer'),
             items: store.parties
                 .where((p) => p.isCustomer)
                 .map((p) => DropdownMenuItem(
@@ -441,10 +481,12 @@ class _PosScreenState extends State<PosScreen> {
           const SizedBox(height: 10),
           Expanded(
             child: _cart.isEmpty
-                ? const EmptyStateView(
+                ? EmptyStateView(
                     icon: Icons.shopping_cart_outlined,
                     title: 'Cart is Empty',
-                    message: 'Tap any IGV book or scan its barcode to bill.',
+                    message: clean
+                        ? 'Tap any item or scan its barcode to bill.'
+                        : 'Tap any IGV book or scan its barcode to bill.',
                   )
                 : ListView.separated(
                     itemCount: _cart.length,
@@ -588,7 +630,7 @@ class _PosScreenState extends State<PosScreen> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  'PAYABLE (${_cart.fold<int>(0, (s, l) => s + l.qty.toInt())} books)',
+                  'PAYABLE (${_cart.fold<int>(0, (s, l) => s + l.qty.toInt())} ${store.cleanStart ? 'items' : 'books'})',
                   style: const TextStyle(
                       fontWeight: FontWeight.w800, fontSize: 12.5),
                 ),
@@ -655,8 +697,13 @@ class _PosScreenState extends State<PosScreen> {
             children: [
               TabBar(
                 tabs: [
-                  const Tab(text: '223 Books Grid'),
-                  Tab(text: 'Cart (${_cart.length}) • ${AppFormatters.currency(_grandTotal, decimals: false)}'),
+                  Tab(
+                      text: store.cleanStart
+                          ? 'Items Grid (${store.items.length})'
+                          : '223 Books Grid'),
+                  Tab(
+                      text:
+                          'Cart (${_cart.length}) • ${AppFormatters.currency(_grandTotal, decimals: false)}'),
                 ],
               ),
               Expanded(

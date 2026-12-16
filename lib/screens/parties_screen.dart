@@ -74,7 +74,7 @@ class _PartiesScreenState extends State<PartiesScreen> {
                 children: [
                   TextField(
                     controller: nameCtrl,
-                    decoration: const InputDecoration(labelText: 'Party / Bookstore Name *'),
+                    decoration: const InputDecoration(labelText: 'Party / Business Name *'),
                   ),
                   const SizedBox(height: 10),
                   Row(

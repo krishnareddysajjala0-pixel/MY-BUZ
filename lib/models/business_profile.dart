@@ -425,7 +425,7 @@ class AppSettings {
 
   AppSettings({
     this.themeMode = 'light',
-    this.activeFirmId = 'biz_igv',
+    this.activeFirmId = 'firm_1',
     this.activeStaffId = 'staff_owner',
     this.financialYear = 'FY 2026-27',
     this.lockPinEnabled = false,

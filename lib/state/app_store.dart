@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -8,6 +9,8 @@ import '../models/business_profile.dart';
 import '../models/document.dart';
 import '../models/inventory_item.dart';
 import '../models/party.dart';
+import '../services/supabase_sync_service.dart';
+import '../utils/formatters.dart';
 import '../utils/gst_calculator.dart';
 
 class LedgerEntry {
@@ -33,10 +36,53 @@ class LedgerEntry {
 }
 
 class AppStore extends ChangeNotifier {
-  static const String _storageKey = 'my_buz_igv_db_v1';
+  static bool get _defaultCleanStart {
+    const forceIgv = bool.fromEnvironment('PRELOAD_IGV', defaultValue: false);
+    if (forceIgv) return false;
+    return true;
+  }
+
+  final bool cleanStart;
+  bool _needsOnboarding = false;
+
+  AppStore({bool? cleanStart})
+      : cleanStart = cleanStart ?? _defaultCleanStart;
+
+  final SupabaseSyncService supabaseService = SupabaseSyncService();
+  Timer? _supabasePushTimer;
+  Timer? _supabasePullTimer;
+  bool _supabaseSyncing = false;
+  String? _lastSupabaseError;
+  DateTime? _lastSupabaseSyncAt;
+  void Function(String message)? onIncomingOnlineOrder;
+
+  bool get supabaseSyncing => _supabaseSyncing;
+  String? get lastSupabaseError => _lastSupabaseError;
+  DateTime? get lastSupabaseSyncAt => _lastSupabaseSyncAt;
+  bool get isSupabaseSignedIn => supabaseService.isSignedIn;
+  String get supabaseEmail => supabaseService.currentEmail;
+
+  @override
+  void dispose() {
+    _supabasePushTimer?.cancel();
+    _supabasePullTimer?.cancel();
+    unawaited(supabaseService.unsubscribeRealtime());
+    super.dispose();
+  }
+
+  /// Refreshes Realtime subscription and pulls latest cloud updates whenever
+  /// the user returns to My Buz on Android or Windows PC.
+  Future<void> onAppResumed() async {
+    if (!supabaseService.isSignedIn) return;
+    await _activateSupabaseSession(pullAlways: true);
+  }
+
+  String get _storageKey =>
+      cleanStart ? 'my_buz_public_db_v2' : 'my_buz_igv_db_v1';
 
   bool _loaded = false;
   bool get isLoaded => _loaded;
+  bool get needsOnboarding => _needsOnboarding;
 
   AppSettings _settings = AppSettings();
   AppSettings get settings => _settings;
@@ -147,15 +193,94 @@ class AppStore extends ChangeNotifier {
         _loadFromJsonMap(jsonDecode(raw) as Map<String, dynamic>);
         _loaded = true;
         notifyListeners();
+        if (supabaseService.isSignedIn) {
+          unawaited(_activateSupabaseSession());
+        }
         return;
       } catch (_) {
         // Fallback to seed on malformed JSON
       }
     }
-    _seedInitialData();
-    await _persist();
+    if (cleanStart) {
+      _initCleanPublicState();
+    } else {
+      _seedInitialData();
+    }
+    await _persist(triggerSupabaseSync: false);
     _loaded = true;
     notifyListeners();
+    if (supabaseService.isSignedIn) {
+      unawaited(_activateSupabaseSession());
+    }
+  }
+
+  void _initCleanPublicState({String businessName = 'My Business'}) {
+    final cleanName =
+        businessName.trim().isEmpty ? 'My Business' : businessName.trim();
+    final newFirm = FirmProfile(
+      id: 'firm_1',
+      name: cleanName,
+      tagline: 'GST Billing, Inventory & Accounting',
+      state: 'Andhra Pradesh',
+      stateCode: '37',
+      businessType: 'Retail & Wholesale Store',
+      industry: 'General Trading',
+      gstRegType: 'Unregistered',
+      signatureText: 'Authorized Signatory',
+      onlineStoreSlug: 'my-buz-store',
+      nextNumbers: const {
+        'saleInvoice': 1,
+        'posBill': 1,
+        'estimate': 1,
+        'proforma': 1,
+        'saleOrder': 1,
+        'deliveryChallan': 1,
+        'creditNote': 1,
+        'purchaseBill': 1,
+        'purchaseOrder': 1,
+        'debitNote': 1,
+        'expense': 1,
+        'payment_in': 1,
+        'payment_out': 1,
+      },
+    );
+    _firms = [newFirm];
+    _staff = [
+      const StaffMember(
+        id: 'staff_owner',
+        name: 'Owner',
+        phone: '',
+        role: 'Owner',
+        pin: '1234',
+        permissions: StaffMember.allPermissions,
+      ),
+    ];
+    _godowns = [
+      const Godown(
+        id: 'gd_1',
+        firmId: 'firm_1',
+        name: 'Main Warehouse / Store',
+        isDefault: true,
+      ),
+    ];
+    _parties = [];
+    _items = [];
+    _stockAdjustments = [];
+    _documents = [];
+    _payments = [];
+    _bankAccounts = [];
+    _cheques = [];
+    _loans = [];
+    _cashAdjustments = [];
+    _bankTransfers = [];
+    _onlineOrders = [];
+    _needsOnboarding = true;
+    _navIndex = 0;
+    _settings = AppSettings(
+      activeFirmId: newFirm.id,
+      activeStaffId: 'staff_owner',
+      themeMode: _settings.themeMode,
+    );
   }
 
   void _seedInitialData() {
@@ -179,13 +304,235 @@ class AppStore extends ChangeNotifier {
     );
   }
 
-  Future<void> _persist() async {
+  Future<void> _persist({
+    bool triggerSupabaseSync = true,
+  }) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_storageKey, jsonEncode(toBackupJson()));
+    if (triggerSupabaseSync && _loaded && supabaseService.isSignedIn) {
+      _scheduleSupabasePush();
+    }
+  }
+
+  void _scheduleSupabasePush() {
+    _supabasePushTimer?.cancel();
+    _supabasePushTimer = Timer(const Duration(seconds: 2), () {
+      pushAllToSupabase(silent: true);
+    });
+  }
+
+  void _scheduleSupabasePull() {
+    _supabasePullTimer?.cancel();
+    _supabasePullTimer = Timer(const Duration(milliseconds: 700), () {
+      pullAllFromSupabase(silent: true);
+    });
+  }
+
+  Future<void> _activateSupabaseSession({bool pullAlways = false}) async {
+    if (!supabaseService.isSignedIn) return;
+    await supabaseService.subscribeRealtime(
+      onChange: (table, event, newRecord) {
+        if (table == 'online_orders' &&
+            event == PostgresChangeEvent.insert) {
+          final cust = (newRecord['customer_name'] ?? 'Customer').toString();
+          final total = (newRecord['grand_total'] ?? 0).toString();
+          onIncomingOnlineOrder?.call('New Online Order from $cust (₹$total)!');
+        }
+        _scheduleSupabasePull();
+      },
+    );
+    if (pullAlways ||
+        _needsOnboarding ||
+        (_items.isEmpty && _documents.isEmpty && _parties.isEmpty)) {
+      await pullAllFromSupabase(silent: true);
+    }
+  }
+
+  Future<void> signInSupabase({
+    required String email,
+    required String password,
+  }) async {
+    _supabaseSyncing = true;
+    _lastSupabaseError = null;
+    notifyListeners();
+    try {
+      await supabaseService.ensureInitialized();
+      await supabaseService.signInWithEmail(email: email, password: password);
+      await _activateSupabaseSession();
+      final pulled = await pullAllFromSupabase(silent: true);
+      if (!pulled) {
+        if (activeFirm.email.trim().isEmpty && email.trim().contains('@')) {
+          final fIdx = _firms.indexWhere((f) => f.id == activeFirm.id);
+          if (fIdx >= 0) {
+            _firms[fIdx] = activeFirm.copyWith(email: email.trim());
+          }
+        }
+        await pushAllToSupabase(silent: true);
+      }
+    } catch (e) {
+      _lastSupabaseError = e.toString();
+      rethrow;
+    } finally {
+      _supabaseSyncing = false;
+      notifyListeners();
+    }
+  }
+
+  /// Creates a new Supabase Auth user with Email + Password.
+  /// Returns `true` if a live session started immediately, or `false` if email
+  /// confirmation is required before signing in.
+  Future<bool> signUpSupabase({
+    required String email,
+    required String password,
+    String businessName = '',
+  }) async {
+    _supabaseSyncing = true;
+    _lastSupabaseError = null;
+    notifyListeners();
+    try {
+      await supabaseService.ensureInitialized();
+      final res = await supabaseService.signUpWithEmail(
+        email: email,
+        password: password,
+        businessName: businessName.isNotEmpty ? businessName : activeFirm.name,
+      );
+      if (res.session != null) {
+        if (activeFirm.email.trim().isEmpty && email.trim().contains('@')) {
+          final fIdx = _firms.indexWhere((f) => f.id == activeFirm.id);
+          if (fIdx >= 0) {
+            _firms[fIdx] = activeFirm.copyWith(email: email.trim());
+          }
+        }
+        await _persist(triggerSupabaseSync: false);
+        await _activateSupabaseSession();
+        await pushAllToSupabase(silent: true);
+        return true;
+      }
+      return false;
+    } catch (e) {
+      _lastSupabaseError = e.toString();
+      rethrow;
+    } finally {
+      _supabaseSyncing = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> signOutSupabase() async {
+    _supabasePushTimer?.cancel();
+    _supabasePullTimer?.cancel();
+    await supabaseService.signOut();
+    _lastSupabaseError = null;
+    notifyListeners();
+  }
+
+  Future<void> deleteSupabaseAccount() async {
+    _supabasePushTimer?.cancel();
+    _supabasePullTimer?.cancel();
+    _supabaseSyncing = true;
+    _lastSupabaseError = null;
+    notifyListeners();
+    try {
+      await supabaseService.deleteAccount();
+      await clearAllToCleanSlate(
+        businessName: 'My Business',
+        showOnboarding: true,
+      );
+    } catch (e) {
+      _lastSupabaseError = e.toString();
+      rethrow;
+    } finally {
+      _supabaseSyncing = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> pushAllToSupabase({bool silent = false}) async {
+    if (!supabaseService.isSignedIn) {
+      if (!silent) throw StateError('Please sign in to your Supabase account.');
+      return;
+    }
+    if (!silent) {
+      _supabaseSyncing = true;
+      _lastSupabaseError = null;
+      notifyListeners();
+    }
+    try {
+      await supabaseService.pushSnapshot(
+        settings: _settings,
+        firms: _firms,
+        staff: _staff,
+        godowns: _godowns,
+        parties: _parties,
+        items: _items,
+        stockAdjustments: _stockAdjustments,
+        documents: _documents,
+        payments: _payments,
+        bankAccounts: _bankAccounts,
+        cheques: _cheques,
+        loans: _loans,
+        cashAdjustments: _cashAdjustments,
+        bankTransfers: _bankTransfers,
+        onlineOrders: _onlineOrders,
+      );
+      _lastSupabaseSyncAt = DateTime.now();
+      _settings = _settings.copyWith(lastSyncedAt: _lastSupabaseSyncAt);
+      _lastSupabaseError = null;
+      await _persist(triggerSupabaseSync: false);
+    } catch (e) {
+      _lastSupabaseError = e.toString();
+      if (!silent) rethrow;
+    } finally {
+      _supabaseSyncing = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> pullAllFromSupabase({bool silent = false}) async {
+    if (!supabaseService.isSignedIn) {
+      if (!silent) throw StateError('Please sign in to your Supabase account.');
+      return false;
+    }
+    if (!silent) {
+      _supabaseSyncing = true;
+      _lastSupabaseError = null;
+      notifyListeners();
+    }
+    try {
+      final snap = await supabaseService.pullSnapshot();
+      if (snap == null) return false;
+      _loadFromJsonMap(snap);
+      _needsOnboarding = false;
+      _lastSupabaseSyncAt = DateTime.now();
+      _settings = _settings.copyWith(lastSyncedAt: _lastSupabaseSyncAt);
+      _lastSupabaseError = null;
+      await _persist(triggerSupabaseSync: false);
+      return true;
+    } catch (e) {
+      _lastSupabaseError = e.toString();
+      if (!silent) rethrow;
+      return false;
+    } finally {
+      _supabaseSyncing = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> syncSupabaseNow() async {
+    if (!supabaseService.isSignedIn) {
+      throw StateError('Please sign in with your Email ID first.');
+    }
+    if (_needsOnboarding ||
+        (_items.isEmpty && _documents.isEmpty && _parties.isEmpty)) {
+      final pulled = await pullAllFromSupabase(silent: false);
+      if (pulled) return;
+    }
+    await pushAllToSupabase(silent: false);
   }
 
   Map<String, dynamic> toBackupJson() => {
-        'version': 1,
+        'version': 2,
+        'needsOnboarding': _needsOnboarding,
         'exportedAt': DateTime.now().toIso8601String(),
         'settings': _settings.toJson(),
         'firms': _firms.map((e) => e.toJson()).toList(),
@@ -205,20 +552,56 @@ class AppStore extends ChangeNotifier {
       };
 
   void _loadFromJsonMap(Map<String, dynamic> data) {
+    _needsOnboarding = data['needsOnboarding'] as bool? ?? false;
     _settings = data['settings'] != null
         ? AppSettings.fromJson(Map<String, dynamic>.from(data['settings']))
         : AppSettings();
     _firms = (data['firms'] as List<dynamic>? ?? [])
         .map((e) => FirmProfile.fromJson(Map<String, dynamic>.from(e)))
         .toList();
-    if (_firms.isEmpty) _firms = SeedData.buildFirms();
+    if (_firms.isEmpty) {
+      _firms = cleanStart
+          ? [
+              const FirmProfile(
+                id: 'firm_1',
+                name: 'My Business',
+                tagline: 'GST Billing, Inventory & Accounting',
+                state: 'Andhra Pradesh',
+                stateCode: '37',
+              ),
+            ]
+          : SeedData.buildFirms();
+    }
     _staff = (data['staff'] as List<dynamic>? ?? [])
         .map((e) => StaffMember.fromJson(Map<String, dynamic>.from(e)))
         .toList();
-    if (_staff.isEmpty) _staff = SeedData.buildStaff();
+    if (_staff.isEmpty) {
+      _staff = cleanStart
+          ? [
+              const StaffMember(
+                id: 'staff_owner',
+                name: 'Owner',
+                phone: '',
+                role: 'Owner',
+                pin: '1234',
+                permissions: StaffMember.allPermissions,
+              ),
+            ]
+          : SeedData.buildStaff();
+    }
     _godowns = (data['godowns'] as List<dynamic>? ?? [])
         .map((e) => Godown.fromJson(Map<String, dynamic>.from(e)))
         .toList();
+    if (cleanStart && _godowns.isEmpty) {
+      _godowns = [
+        const Godown(
+          id: 'gd_1',
+          firmId: 'firm_1',
+          name: 'Main Warehouse / Store',
+          isDefault: true,
+        ),
+      ];
+    }
     _parties = (data['parties'] as List<dynamic>? ?? [])
         .map((e) => Party.fromJson(Map<String, dynamic>.from(e)))
         .toList();
@@ -267,42 +650,100 @@ class AppStore extends ChangeNotifier {
   }
 
   Future<void> resetToDemoData() async {
+    _needsOnboarding = false;
     _seedInitialData();
     await _persist();
     notifyListeners();
   }
 
-  Future<void> clearAllToCleanSlate({required String businessName}) async {
-    final newFirm = FirmProfile(
-      id: 'firm_1',
-      name: businessName.trim().isEmpty ? 'My Business' : businessName.trim(),
+  Future<void> clearAllToCleanSlate({
+    required String businessName,
+    bool showOnboarding = false,
+  }) async {
+    _initCleanPublicState(businessName: businessName);
+    _needsOnboarding = showOnboarding;
+    await _persist();
+    notifyListeners();
+  }
+
+  Future<void> completeOnboarding({
+    required String businessName,
+    String tagline = 'GST Billing, Inventory & Accounting',
+    String ownerName = 'Owner',
+    String phone = '',
+    String email = '',
+    String address = '',
+    String state = 'Andhra Pradesh',
+    String gstin = '',
+    String businessType = 'Retail & Wholesale Store',
+    String upiId = '',
+    double openingCash = 0,
+  }) async {
+    final cleanName =
+        businessName.trim().isEmpty ? 'My Business' : businessName.trim();
+    final cleanOwner =
+        ownerName.trim().isEmpty ? 'Owner' : ownerName.trim();
+    final slug = cleanName
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+        .replaceAll(RegExp(r'^-|-$'), '');
+    final trimmedGstin = gstin.trim().toUpperCase();
+    final stateCode = trimmedGstin.length >= 2
+        ? trimmedGstin.substring(0, 2)
+        : AppFormatters.stateCodeForName(state);
+
+    final updatedFirm = activeFirm.copyWith(
+      name: cleanName,
+      tagline: tagline.trim().isEmpty
+          ? 'GST Billing, Inventory & Accounting'
+          : tagline.trim(),
+      phone: phone.trim(),
+      email: email.trim(),
+      address: address.trim(),
+      state: state,
+      stateCode: stateCode,
+      gstin: trimmedGstin,
+      gstRegType: trimmedGstin.isNotEmpty ? 'Regular' : 'Unregistered',
+      businessType: businessType,
+      upiId: upiId.trim(),
+      upiPayeeName: cleanName,
+      signatureText: 'For $cleanName',
+      onlineStoreSlug: slug.isEmpty ? 'my-buz-store' : slug,
     );
-    _firms = [newFirm];
-    _staff = [SeedData.buildStaff().first];
-    _godowns = [
-      const Godown(
-        id: 'gd_1',
-        firmId: 'firm_1',
-        name: 'Main Godown',
-        isDefault: true,
-      ),
-    ];
-    _parties = [];
-    _items = [];
-    _stockAdjustments = [];
-    _documents = [];
-    _payments = [];
-    _bankAccounts = [];
-    _cheques = [];
-    _loans = [];
-    _cashAdjustments = [];
-    _bankTransfers = [];
-    _onlineOrders = [];
-    _settings = AppSettings(
-      activeFirmId: newFirm.id,
-      activeStaffId: _staff.first.id,
-      themeMode: _settings.themeMode,
-    );
+    final fIdx = _firms.indexWhere((f) => f.id == updatedFirm.id);
+    if (fIdx >= 0) {
+      _firms[fIdx] = updatedFirm;
+    } else {
+      _firms = [updatedFirm];
+    }
+    if (_staff.isNotEmpty) {
+      final s = _staff.first;
+      _staff[0] = StaffMember(
+        id: s.id,
+        name: cleanOwner,
+        phone: phone.trim(),
+        role: 'Owner',
+        pin: s.pin,
+        permissions: StaffMember.allPermissions,
+      );
+    }
+    _cashAdjustments.removeWhere((c) => c.id == 'ca_opening');
+    if (openingCash > 0) {
+      _cashAdjustments.add(CashAdjustment(
+        id: 'ca_opening',
+        firmId: updatedFirm.id,
+        type: 'add',
+        amount: openingCash,
+        description: 'Opening Cash Balance',
+      ));
+    }
+    _needsOnboarding = false;
+    await _persist();
+    notifyListeners();
+  }
+
+  Future<void> skipOnboarding() async {
+    _needsOnboarding = false;
     await _persist();
     notifyListeners();
   }
@@ -390,6 +831,7 @@ class AppStore extends ChangeNotifier {
   Future<void> deleteParty(String id) async {
     _parties.removeWhere((p) => p.id == id);
     await _persist();
+    unawaited(supabaseService.deleteRemoteRow('parties', id));
     notifyListeners();
   }
 
@@ -568,6 +1010,7 @@ class AppStore extends ChangeNotifier {
   Future<void> deleteItem(String id) async {
     _items.removeWhere((i) => i.id == id);
     await _persist();
+    unawaited(supabaseService.deleteRemoteRow('inventory_items', id));
     notifyListeners();
   }
 
@@ -764,6 +1207,7 @@ class AppStore extends ChangeNotifier {
     _applyStockEffect(_documents[idx], reverse: true);
     _documents.removeAt(idx);
     await _persist();
+    unawaited(supabaseService.deleteRemoteRow('documents', docId));
     notifyListeners();
   }
 

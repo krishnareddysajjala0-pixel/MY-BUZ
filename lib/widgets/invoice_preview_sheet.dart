@@ -208,11 +208,14 @@ class _InvoicePreviewSheetState extends State<InvoicePreviewSheet> {
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
             initialValue: _copyLabel,
+            isExpanded: true,
             decoration: const InputDecoration(labelText: 'Copy Header Label'),
             items: _copyLabels
                 .map((c) => DropdownMenuItem(
                     value: c,
-                    child: Text(c, style: const TextStyle(fontSize: 12))))
+                    child: Text(c,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12))))
                 .toList(),
             onChanged: (v) {
               if (v != null) setState(() => _copyLabel = v);
@@ -345,25 +348,46 @@ class _InvoicePreviewSheetState extends State<InvoicePreviewSheet> {
                   ],
                 ),
               ),
-              OutlinedButton.icon(
-                onPressed: () {
-                  final upi = GstCalculator.buildUpiLink(
-                    firm: widget.store.activeFirm,
-                    amount: _doc.balanceDue > 0 ? _doc.balanceDue : _doc.grandTotal,
-                    refNumber: _doc.docNumber,
-                  );
-                  final msg =
-                      'Hello ${_doc.partyName},\nPlease find invoice ${_doc.docNumber} dated ${AppFormatters.date(_doc.date)} for ${AppFormatters.currency(_doc.grandTotal)} from ${widget.store.activeFirm.name}.\n${_doc.balanceDue > 0 ? 'Balance Due: ${AppFormatters.currency(_doc.balanceDue)}\n' : ''}${upi.isNotEmpty ? 'Pay via UPI: $upi' : ''}';
-                  Clipboard.setData(ClipboardData(text: msg));
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                        content: Text(
-                            'WhatsApp / SMS invoice share message copied!')),
-                  );
-                },
-                icon: const Icon(Icons.share_rounded, size: 17),
-                label: const Text('Copy Share Msg'),
-              ),
+              if (isWide)
+                OutlinedButton.icon(
+                  onPressed: () {
+                    final upi = GstCalculator.buildUpiLink(
+                      firm: widget.store.activeFirm,
+                      amount: _doc.balanceDue > 0 ? _doc.balanceDue : _doc.grandTotal,
+                      refNumber: _doc.docNumber,
+                    );
+                    final msg =
+                        'Hello ${_doc.partyName},\nPlease find invoice ${_doc.docNumber} dated ${AppFormatters.date(_doc.date)} for ${AppFormatters.currency(_doc.grandTotal)} from ${widget.store.activeFirm.name}.\n${_doc.balanceDue > 0 ? 'Balance Due: ${AppFormatters.currency(_doc.balanceDue)}\n' : ''}${upi.isNotEmpty ? 'Pay via UPI: $upi' : ''}';
+                    Clipboard.setData(ClipboardData(text: msg));
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                          content: Text(
+                              'WhatsApp / SMS invoice share message copied!')),
+                    );
+                  },
+                  icon: const Icon(Icons.share_rounded, size: 17),
+                  label: const Text('Copy Share Msg'),
+                )
+              else
+                IconButton(
+                  tooltip: 'Copy Share Msg',
+                  onPressed: () {
+                    final upi = GstCalculator.buildUpiLink(
+                      firm: widget.store.activeFirm,
+                      amount: _doc.balanceDue > 0 ? _doc.balanceDue : _doc.grandTotal,
+                      refNumber: _doc.docNumber,
+                    );
+                    final msg =
+                        'Hello ${_doc.partyName},\nPlease find invoice ${_doc.docNumber} dated ${AppFormatters.date(_doc.date)} for ${AppFormatters.currency(_doc.grandTotal)} from ${widget.store.activeFirm.name}.\n${_doc.balanceDue > 0 ? 'Balance Due: ${AppFormatters.currency(_doc.balanceDue)}\n' : ''}${upi.isNotEmpty ? 'Pay via UPI: $upi' : ''}';
+                    Clipboard.setData(ClipboardData(text: msg));
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                          content: Text(
+                              'WhatsApp / SMS invoice share message copied!')),
+                    );
+                  },
+                  icon: const Icon(Icons.share_rounded),
+                ),
               const SizedBox(width: 8),
               IconButton(
                 onPressed: () => Navigator.pop(context),

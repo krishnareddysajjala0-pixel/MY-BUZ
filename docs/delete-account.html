@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Delete Account &amp; Data — My Buz</title>
+  <style>
+    :root {
+      --bg: #f4f6fa;
+      --card: #ffffff;
+      --navy: #0b2c54;
+      --teal: #0a847a;
+      --gold: #b8862d;
+      --rose: #be123c;
+      --text: #0b1628;
+      --muted: #55657e;
+      --border: #dce3ee;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+    }
+    header {
+      background: linear-gradient(135deg, #071121, var(--navy), var(--teal));
+      color: #fff;
+      padding: 40px 20px;
+      text-align: center;
+      border-bottom: 3px solid var(--gold);
+    }
+    header h1 { margin: 0 0 8px; font-size: 2rem; }
+    header p { margin: 0; opacity: 0.88; }
+    main { max-width: 780px; margin: -20px auto 48px; padding: 0 16px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 28px 32px;
+      box-shadow: 0 10px 28px rgba(11, 44, 84, 0.06);
+    }
+    h2 { color: var(--navy); font-size: 1.18rem; margin-top: 24px; }
+    h2:first-child { margin-top: 0; }
+    ol, ul { padding-left: 20px; }
+    a { color: var(--teal); text-decoration: none; font-weight: 600; }
+    .warn {
+      background: #fff1f2;
+      border-left: 4px solid var(--rose);
+      padding: 12px 16px;
+      border-radius: 8px;
+      margin: 16px 0;
+    }
+    footer { text-align: center; color: var(--muted); font-size: 0.85rem; margin-top: 24px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Delete Your My Buz Account</h1>
+    <p>Permanent account &amp; cloud data removal instructions (<code>com.mybuz</code>)</p>
+  </header>
+  <main>
+    <div class="card">
+      <h2>Option 1: Instant Deletion Inside the App (Recommended)</h2>
+      <ol>
+        <li>Open <strong>My Buz</strong> on your Android phone or Windows PC while signed in.</li>
+        <li>Go to <strong>Settings</strong> &rarr; <strong>Supabase Cloud Sync</strong>.</li>
+        <li>Tap <strong>Delete Account</strong>.</li>
+        <li>Type <code>DELETE</code> to confirm and tap <strong>Delete Account</strong>.</li>
+      </ol>
+      <div class="warn">
+        <strong>Immediate &amp; Permanent:</strong> Deleting your account instantly deletes your login credentials and cascades deletion across all synced cloud records (businesses, parties, inventory, invoices, payments, banking records, loans, cheques, storefronts, and online orders). This action cannot be undone.
+      </div>
+
+      <h2>Option 2: Request Deletion Without the App</h2>
+      <p>If you no longer have access to the app and want your cloud account deleted manually, please submit a request through our official support channel mentioning your registered email address (do <strong>not</strong> share your password):</p>
+      <ul>
+        <li>GitHub Support Request: <a href="https://github.com/krishnareddysajjala0-pixel/MY-BUZ/issues/new?title=Account%20Deletion%20Request">Open an Account Deletion Request</a></li>
+      </ul>
+      <p>Manual requests are verified via email ownership and completed within <strong>7 business days</strong>.</p>
+
+      <h2>What Data Is Deleted vs. Retained</h2>
+      <ul>
+        <li><strong>Deleted:</strong> Your email login, business profiles, parties, inventory, invoices, bills, payments, cheques, loans, bank/cash records, storefront listings, and online orders stored in Supabase.</li>
+        <li><strong>Local Device Data:</strong> Clearing local app data resets your device to a blank workspace. Manual <code>.json</code> backup files you saved or shared outside the app remain under your control and are not stored by us.</li>
+        <li><strong>Retention:</strong> No personal or business data is retained after account deletion completes (routine infrastructure logs expire automatically according to Supabase hosting retention policies).</li>
+      </ul>
+    </div>
+    <footer>&copy; 2026 My Buz &nbsp;|&nbsp; <a href="index.html">Home</a> &nbsp;|&nbsp; <a href="privacy-policy.html">Privacy Policy</a></footer>
+  </main>
+</body>
+</html>

@@ -11,6 +11,7 @@ import '../utils/formatters.dart';
 import '../utils/gst_calculator.dart';
 import '../widgets/invoice_preview_sheet.dart';
 import '../widgets/premium_widgets.dart';
+import '../widgets/supabase_panel.dart';
 
 class OnlineStoreScreen extends StatefulWidget {
   final AppStore store;
@@ -27,6 +28,19 @@ class _OnlineStoreScreenState extends State<OnlineStoreScreen>
   String _search = '';
   String _lang = 'All';
   final Map<String, double> _testCart = {};
+
+  String _firmMonogram(String name) {
+    final parts = name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((p) => p.isNotEmpty)
+        .toList();
+    if (parts.isEmpty) return 'MB';
+    if (parts.length == 1) {
+      return parts.first.substring(0, parts.first.length >= 2 ? 2 : 1).toUpperCase();
+    }
+    return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
+  }
 
   @override
   void initState() {
@@ -79,8 +93,10 @@ class _OnlineStoreScreenState extends State<OnlineStoreScreen>
             children: [
               TextField(
                   controller: nameCtrl,
-                  decoration:
-                      const InputDecoration(labelText: 'Reader / Buyer Name *')),
+                  decoration: InputDecoration(
+                      labelText: widget.store.cleanStart
+                          ? 'Customer Name *'
+                          : 'Reader / Buyer Name *')),
               const SizedBox(height: 10),
               TextField(
                   controller: phoneCtrl,
@@ -93,7 +109,7 @@ class _OnlineStoreScreenState extends State<OnlineStoreScreen>
                       const InputDecoration(labelText: 'Delivery Address')),
               const SizedBox(height: 12),
               Text(
-                'Order Total: ${AppFormatters.currency(total)} (${selectedLines.length} book titles)',
+                'Order Total: ${AppFormatters.currency(total)} (${selectedLines.length} ${widget.store.cleanStart ? 'items' : 'book titles'})',
                 style: const TextStyle(fontWeight: FontWeight.w800),
               ),
             ],
@@ -134,11 +150,15 @@ class _OnlineStoreScreenState extends State<OnlineStoreScreen>
   @override
   Widget build(BuildContext context) {
     final store = widget.store;
+    final clean = store.cleanStart;
     final firm = store.activeFirm;
     final storeUrl = 'https://mybuz.store/${firm.onlineStoreSlug}';
     final onlineItems = store.items.where((it) {
       if (!it.onlineVisible) return false;
-      if (_lang != 'All' && it.category != 'Books - $_lang') return false;
+      if (_lang != 'All' &&
+          (clean ? it.category.trim() != _lang : it.category != 'Books - $_lang')) {
+        return false;
+      }
       if (_search.isEmpty) return true;
       return it.name.toLowerCase().contains(_search.toLowerCase()) ||
           it.itemCode.toLowerCase().contains(_search.toLowerCase());
@@ -163,7 +183,9 @@ class _OnlineStoreScreenState extends State<OnlineStoreScreen>
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Text(
-                        'IGV Online Book Store & Growth Hub',
+                        clean
+                            ? 'Online Store & Growth Hub'
+                            : 'IGV Online Book Store & Growth Hub',
                         style: TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.w800,
@@ -174,7 +196,9 @@ class _OnlineStoreScreenState extends State<OnlineStoreScreen>
                     ],
                   ),
                   Text(
-                    'Share 223-book catalog link, accept reader orders & generate visiting cards',
+                    clean
+                        ? 'Share catalog link, accept customer orders & generate digital visiting cards'
+                        : 'Share 223-book catalog link, accept reader orders & generate visiting cards',
                     style: TextStyle(
                         fontSize: 12.5, color: AppPalette.muted(context)),
                   ),
@@ -182,7 +206,54 @@ class _OnlineStoreScreenState extends State<OnlineStoreScreen>
               ),
               Wrap(
                 spacing: 8,
+                runSpacing: 8,
                 children: [
+                  ElevatedButton.icon(
+                    onPressed: store.supabaseSyncing
+                        ? null
+                        : () async {
+                            if (!store.isSupabaseSignedIn) {
+                              await SupabaseAuthDialog.show(
+                                context,
+                                store,
+                                startOnSignUp: true,
+                              );
+                              return;
+                            }
+                            try {
+                              await store.pushAllToSupabase(silent: false);
+                              if (context.mounted) {
+                                final slug =
+                                    store.supabaseService.storeSlugFor(firm);
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      'Storefront published live! Slug: $slug',
+                                    ),
+                                  ),
+                                );
+                              }
+                            } catch (e) {
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text('Publish failed: $e')),
+                                );
+                              }
+                            }
+                          },
+                    icon: const Icon(Icons.cloud_upload_outlined, size: 17),
+                    label: Text(
+                      store.isSupabaseSignedIn
+                          ? 'Publish Storefront Live'
+                          : 'Connect Cloud Store',
+                    ),
+                  ),
+                  FilledButton.icon(
+                    onPressed: () =>
+                        PublicStorefrontOrderDialog.show(context, store),
+                    icon: const Icon(Icons.shopping_bag_outlined, size: 17),
+                    label: const Text('Browse Live Store'),
+                  ),
                   OutlinedButton.icon(
                     onPressed: () {
                       final sample = onlineItems
@@ -225,7 +296,10 @@ class _OnlineStoreScreenState extends State<OnlineStoreScreen>
             isScrollable: true,
             tabAlignment: TabAlignment.start,
             tabs: [
-              const Tab(text: 'Storefront Preview (223 Books)'),
+              Tab(
+                  text: clean
+                      ? 'Storefront Preview (${onlineItems.length} Items)'
+                      : 'Storefront Preview (223 Books)'),
               Tab(text: 'Online Orders (${store.onlineOrders.length})'),
               const Tab(text: 'Visiting Card & QR Poster'),
             ],
@@ -242,9 +316,11 @@ class _OnlineStoreScreenState extends State<OnlineStoreScreen>
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 20),
                     child: TextField(
-                      decoration: const InputDecoration(
-                        prefixIcon: Icon(Icons.search_rounded),
-                        hintText: 'Search catalog books...',
+                      decoration: InputDecoration(
+                        prefixIcon: const Icon(Icons.search_rounded),
+                        hintText: clean
+                            ? 'Search online catalog items...'
+                            : 'Search catalog books...',
                       ),
                       onChanged: (v) => setState(() => _search = v),
                     ),
@@ -261,21 +337,54 @@ class _OnlineStoreScreenState extends State<OnlineStoreScreen>
                           onSelected: (_) => setState(() => _lang = 'All'),
                         ),
                         const SizedBox(width: 6),
-                        ...IgvBooksCatalog.languages.map((l) => Padding(
-                              padding: const EdgeInsets.only(right: 6),
-                              child: ChoiceChip(
-                                label: Text('${l.name} (${l.nativeLabel})'),
-                                selected: _lang == l.name,
-                                onSelected: (_) =>
-                                    setState(() => _lang = l.name),
-                              ),
-                            )),
+                        if (clean)
+                          ...(store.items
+                                  .where((it) => it.onlineVisible)
+                                  .map((it) => it.category.trim())
+                                  .where((c) => c.isNotEmpty)
+                                  .toSet()
+                                  .toList()
+                                ..sort())
+                              .map((c) => Padding(
+                                    padding: const EdgeInsets.only(right: 6),
+                                    child: ChoiceChip(
+                                      label: Text(c),
+                                      selected: _lang == c,
+                                      onSelected: (_) =>
+                                          setState(() => _lang = c),
+                                    ),
+                                  ))
+                        else
+                          ...IgvBooksCatalog.languages.map((l) => Padding(
+                                padding: const EdgeInsets.only(right: 6),
+                                child: ChoiceChip(
+                                  label: Text('${l.name} (${l.nativeLabel})'),
+                                  selected: _lang == l.name,
+                                  onSelected: (_) =>
+                                      setState(() => _lang = l.name),
+                                ),
+                              )),
                       ],
                     ),
                   ),
                   const SizedBox(height: 10),
                   Expanded(
-                    child: LayoutBuilder(
+                    child: onlineItems.isEmpty
+                        ? EmptyStateView(
+                            icon: Icons.storefront_outlined,
+                            title: store.items.isEmpty
+                                ? 'Your Online Store is Empty'
+                                : 'No Matching Products',
+                            message: store.items.isEmpty
+                                ? 'Add items in Inventory to showcase your online storefront, take orders & share QR posters.'
+                                : 'Clear your search or category filter to view products.',
+                            ctaLabel:
+                                store.items.isEmpty ? 'Add Inventory Items' : null,
+                            onCta: store.items.isEmpty
+                                ? () => store.setNavIndex(2)
+                                : null,
+                          )
+                        : LayoutBuilder(
                       builder: (ctx, box) {
                         final cols = box.maxWidth >= 1000
                             ? 4
@@ -305,8 +414,10 @@ class _OnlineStoreScreenState extends State<OnlineStoreScreen>
                                         MainAxisAlignment.spaceBetween,
                                     children: [
                                       StatusPill(
-                                        label: it.category
-                                            .replaceAll('Books - ', ''),
+                                        label: clean
+                                            ? it.category
+                                            : it.category
+                                                .replaceAll('Books - ', ''),
                                         color: AppPalette.indigo,
                                       ),
                                       Text(
@@ -405,8 +516,9 @@ class _OnlineStoreScreenState extends State<OnlineStoreScreen>
                       child: EmptyStateView(
                         icon: Icons.storefront_outlined,
                         title: 'No Online Store Orders Yet',
-                        message:
-                            'Use the Storefront Preview tab to test placing a reader order and convert it directly into a GST Sale Invoice.',
+                        message: clean
+                            ? 'Use the Storefront Preview tab to test placing a customer order and convert it directly into a GST Sale Invoice.'
+                            : 'Use the Storefront Preview tab to test placing a reader order and convert it directly into a GST Sale Invoice.',
                         ctaLabel: 'Browse Storefront',
                         onCta: () => _tabs.animateTo(0),
                       ),
@@ -434,7 +546,7 @@ class _OnlineStoreScreenState extends State<OnlineStoreScreen>
                                       Text(
                                           '${o.customerName} • ${o.customerPhone}'),
                                       Text(
-                                          '${o.items.length} books • ${AppFormatters.currency(o.grandTotal)}',
+                                          '${o.items.length} ${clean ? 'items' : 'books'} • ${AppFormatters.currency(o.grandTotal)}',
                                           style: const TextStyle(
                                               fontWeight: FontWeight.w700)),
                                     ],
@@ -475,15 +587,14 @@ class _OnlineStoreScreenState extends State<OnlineStoreScreen>
                         padding: const EdgeInsets.all(24),
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(22),
-                          gradient: const LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [Color(0xFF0F172A), Color(0xFF1E3A8A)],
+                          gradient: AppPalette.heroGradient,
+                          border: Border.all(
+                            color: AppPalette.goldLight.withValues(alpha: 0.25),
                           ),
                           boxShadow: [
                             BoxShadow(
-                              color: AppPalette.indigo.withValues(alpha: 0.35),
-                              blurRadius: 24,
+                              color: AppPalette.indigo.withValues(alpha: 0.3),
+                              blurRadius: 26,
                               offset: const Offset(0, 10),
                             ),
                           ],
@@ -501,9 +612,11 @@ class _OnlineStoreScreenState extends State<OnlineStoreScreen>
                                     color: AppPalette.crimson,
                                     borderRadius: BorderRadius.circular(14),
                                   ),
-                                  child: const Text(
-                                    'IGV',
-                                    style: TextStyle(
+                                  child: Text(
+                                    clean
+                                        ? _firmMonogram(firm.name)
+                                        : 'IGV',
+                                    style: const TextStyle(
                                       color: Colors.white,
                                       fontWeight: FontWeight.w900,
                                       fontSize: 16,

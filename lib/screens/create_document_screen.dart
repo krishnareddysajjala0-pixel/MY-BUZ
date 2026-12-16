@@ -256,6 +256,7 @@ class _CreateDocumentScreenState extends State<CreateDocumentScreen> {
       builder: (_) => _ItemPickerDialog(
         items: widget.store.items,
         isPurchase: _docType.isPurchaseFamily,
+        cleanStart: widget.store.cleanStart,
         onSelect: (item) {
           final isWholesale = firm.enableWholesalePricing &&
               selectedParty?.group == 'Wholesale' &&
@@ -432,33 +433,46 @@ class _CreateDocumentScreenState extends State<CreateDocumentScreen> {
         _docType == DocType.saleInvoice &&
         (partyBal + computed.balanceDue) > selectedParty.creditLimit;
 
+    final isNarrow = MediaQuery.sizeOf(context).width < 760;
+
     return Scaffold(
       appBar: AppBar(
         backgroundColor: AppPalette.surface(context),
         surfaceTintColor: Colors.transparent,
+        titleSpacing: isNarrow ? 4 : null,
         title: Row(
           children: [
-            Text(
-              widget.existingDoc == null
-                  ? 'New ${_docType.label}'
-                  : 'Edit $_docNumber',
-              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
+            Flexible(
+              child: Text(
+                widget.existingDoc == null
+                    ? 'New ${isNarrow ? _docType.shortLabel : _docType.label}'
+                    : 'Edit $_docNumber',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style:
+                    const TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
+              ),
             ),
-            const SizedBox(width: 10),
-            StatusPill(
-              label: _isInterState ? 'IGST (Inter-State)' : 'CGST+SGST (Intra)',
-              color: _isInterState ? AppPalette.violet : AppPalette.cobalt,
-            ),
+            if (!isNarrow) ...[
+              const SizedBox(width: 10),
+              StatusPill(
+                label: _isInterState
+                    ? 'IGST (Inter-State)'
+                    : 'CGST+SGST (Intra)',
+                color: _isInterState ? AppPalette.violet : AppPalette.cobalt,
+              ),
+            ],
           ],
         ),
         actions: [
-          if (widget.existingDoc == null)
+          if (!isNarrow && widget.existingDoc == null)
             Padding(
               padding: const EdgeInsets.only(right: 8),
               child: SizedBox(
                 width: 185,
                 child: DropdownButtonFormField<DocType>(
                   initialValue: _docType,
+                  isExpanded: true,
                   isDense: true,
                   decoration: const InputDecoration(
                     contentPadding:
@@ -469,6 +483,7 @@ class _CreateDocumentScreenState extends State<CreateDocumentScreen> {
                       .map((t) => DropdownMenuItem(
                             value: t,
                             child: Text(t.shortLabel,
+                                overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(fontSize: 12.5)),
                           ))
                       .toList(),
@@ -483,25 +498,247 @@ class _CreateDocumentScreenState extends State<CreateDocumentScreen> {
                 ),
               ),
             ),
-          TextButton.icon(
-            onPressed: () => _save(openPreview: false),
-            icon: const Icon(Icons.save_outlined),
-            label: const Text('Save'),
-          ),
-          const SizedBox(width: 6),
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: ElevatedButton.icon(
-              onPressed: () => _save(openPreview: true),
-              icon: const Icon(Icons.picture_as_pdf_rounded, size: 17),
-              label: const Text('Save & Print PDF'),
+          if (isNarrow) ...[
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: StatusPill(
+                label: _isInterState ? 'IGST' : 'CGST+SGST',
+                color: _isInterState ? AppPalette.violet : AppPalette.cobalt,
+              ),
             ),
-          ),
+          ] else ...[
+            TextButton.icon(
+              onPressed: () => _save(openPreview: false),
+              icon: const Icon(Icons.save_outlined),
+              label: const Text('Save'),
+            ),
+            const SizedBox(width: 6),
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: ElevatedButton.icon(
+                onPressed: () => _save(openPreview: true),
+                icon: const Icon(Icons.picture_as_pdf_rounded, size: 17),
+                label: const Text('Save & Print PDF'),
+              ),
+            ),
+          ],
         ],
       ),
       body: LayoutBuilder(
         builder: (context, constraints) {
           final isWide = constraints.maxWidth >= 980;
+          final fieldFullWidth = constraints.maxWidth < 600;
+
+          final summaryBody = <Widget>[
+            Text(
+              'Summary & Settlement',
+              style: TextStyle(
+                fontSize: 15.5,
+                fontWeight: FontWeight.w800,
+                color: AppPalette.text(context),
+              ),
+            ),
+            const SizedBox(height: 12),
+            _sumRow('Taxable Subtotal', computed.totalTaxable),
+            if (computed.totalDiscount > 0)
+              _sumRow('Discount', -computed.totalDiscount),
+            if (computed.totalCgst > 0) _sumRow('CGST', computed.totalCgst),
+            if (computed.totalSgst > 0) _sumRow('SGST', computed.totalSgst),
+            if (computed.totalIgst > 0) _sumRow('IGST', computed.totalIgst),
+            if (computed.tcsAmount > 0) _sumRow('TCS', computed.tcsAmount),
+            if (computed.tdsAmount > 0) _sumRow('TDS', -computed.tdsAmount),
+            if (computed.roundOff.abs() > 0.001)
+              _sumRow('Round Off', computed.roundOff),
+            const SizedBox(height: 8),
+
+            // Extra Charges & Discount
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _extraDiscountCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration:
+                        const InputDecoration(labelText: 'Extra Disc ₹'),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    setState(() {
+                      _charges.add(const AdditionalCharge(
+                          label: 'Packaging / Courier', amount: 50));
+                    });
+                  },
+                  icon: const Icon(Icons.add, size: 16),
+                  label: const Text('Courier ₹50'),
+                ),
+              ],
+            ),
+            if (_charges.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              ..._charges.asMap().entries.map((e) => Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '${e.value.label}: ${AppFormatters.currency(e.value.amount)}',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () =>
+                            setState(() => _charges.removeAt(e.key)),
+                        icon: const Icon(Icons.close, size: 15),
+                      ),
+                    ],
+                  )),
+            ],
+            if (firm.enableLoyaltyPoints &&
+                selectedParty != null &&
+                selectedParty.loyaltyPoints > 0 &&
+                _docType == DocType.saleInvoice) ...[
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: AppPalette.violet.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.stars_rounded,
+                        size: 17, color: AppPalette.violet),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Loyalty: ${selectedParty.loyaltyPoints} pts',
+                        style: const TextStyle(
+                            fontSize: 12, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () {
+                        setState(() {
+                          _redeemPoints = _redeemPoints == 0
+                              ? selectedParty.loyaltyPoints
+                              : 0;
+                        });
+                      },
+                      child: Text(_redeemPoints > 0 ? 'Remove' : 'Redeem'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            const Divider(height: 22),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    AppPalette.indigo.withValues(alpha: 0.12),
+                    AppPalette.crimson.withValues(alpha: 0.10),
+                  ],
+                ),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                    color: AppPalette.primaryAccent(context)
+                        .withValues(alpha: 0.25)),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text('GRAND TOTAL',
+                      style: TextStyle(
+                          fontWeight: FontWeight.w800, fontSize: 13.5)),
+                  Text(
+                    AppFormatters.currency(computed.grandTotal),
+                    style: AppTheme.tabular(TextStyle(
+                      fontSize: 21,
+                      fontWeight: FontWeight.w900,
+                      color: AppPalette.brandRed(context),
+                    )),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            if (_docType.affectsLedger || _docType == DocType.expense) ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _paidCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                        labelText: _docType.isSaleFamily
+                            ? 'Received Amount ₹'
+                            : 'Paid Amount ₹',
+                      ),
+                      onChanged: (_) => setState(() {}),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    onPressed: () {
+                      _paidCtrl.text = computed.grandTotal.toStringAsFixed(2);
+                      setState(() {});
+                    },
+                    child: const Text('Full'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                initialValue: _paymentMode,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Payment Mode'),
+                items: const [
+                  'Cash',
+                  'UPI',
+                  'Bank Transfer',
+                  'Card',
+                  'Cheque',
+                  'Credit',
+                ]
+                    .map((m) => DropdownMenuItem(value: m, child: Text(m)))
+                    .toList(),
+                onChanged: (m) {
+                  if (m != null) setState(() => _paymentMode = m);
+                },
+              ),
+              if (_paymentMode != 'Cash' &&
+                  _paymentMode != 'Credit' &&
+                  widget.store.bankAccounts.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  initialValue: widget.store.bankAccounts
+                          .any((b) => b.id == _bankAccountId)
+                      ? _bankAccountId
+                      : widget.store.bankAccounts.firstOrNull?.id,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Bank Account'),
+                  items: widget.store.bankAccounts
+                      .map((b) => DropdownMenuItem(
+                          value: b.id,
+                          child: Text(b.accountName,
+                              overflow: TextOverflow.ellipsis)))
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) setState(() => _bankAccountId = v);
+                  },
+                ),
+              ],
+              const SizedBox(height: 10),
+              _sumRow('Balance Due', computed.balanceDue,
+                  bold: true,
+                  color: computed.balanceDue > 0
+                      ? AppPalette.rose
+                      : AppPalette.emerald),
+            ],
+          ];
+
           final mainForm = ListView(
             padding: const EdgeInsets.all(16),
             children: [
@@ -546,8 +783,36 @@ class _CreateDocumentScreenState extends State<CreateDocumentScreen> {
                       spacing: 12,
                       runSpacing: 12,
                       children: [
+                        if (isNarrow && widget.existingDoc == null)
+                          SizedBox(
+                            width: double.infinity,
+                            child: DropdownButtonFormField<DocType>(
+                              initialValue: _docType,
+                              isExpanded: true,
+                              decoration: const InputDecoration(
+                                labelText: 'Document Type',
+                              ),
+                              items: DocType.values
+                                  .where((t) => t != DocType.posBill)
+                                  .map((t) => DropdownMenuItem(
+                                        value: t,
+                                        child: Text(t.label,
+                                            overflow: TextOverflow.ellipsis),
+                                      ))
+                                  .toList(),
+                              onChanged: (t) {
+                                if (t != null) {
+                                  setState(() {
+                                    _docType = t;
+                                    _docNumber =
+                                        firm.nextDocNumber(t.prefixKey);
+                                  });
+                                }
+                              },
+                            ),
+                          ),
                         SizedBox(
-                          width: 280,
+                          width: fieldFullWidth ? double.infinity : 280,
                           child: DropdownButtonFormField<String>(
                             initialValue: widget.store.parties
                                     .any((p) => p.id == _partyId)
@@ -572,7 +837,7 @@ class _CreateDocumentScreenState extends State<CreateDocumentScreen> {
                           ),
                         ),
                         SizedBox(
-                          width: 220,
+                          width: fieldFullWidth ? double.infinity : 220,
                           child: TextField(
                             controller: _partyNameCtrl,
                             decoration: const InputDecoration(
@@ -580,7 +845,7 @@ class _CreateDocumentScreenState extends State<CreateDocumentScreen> {
                           ),
                         ),
                         SizedBox(
-                          width: 165,
+                          width: fieldFullWidth ? double.infinity : 165,
                           child: TextField(
                             controller: _partyPhoneCtrl,
                             decoration:
@@ -588,7 +853,7 @@ class _CreateDocumentScreenState extends State<CreateDocumentScreen> {
                           ),
                         ),
                         SizedBox(
-                          width: 200,
+                          width: fieldFullWidth ? double.infinity : 200,
                           child: DropdownButtonFormField<String>(
                             initialValue: AppFormatters.indianStates.values
                                     .contains(_partyState)
@@ -683,9 +948,12 @@ class _CreateDocumentScreenState extends State<CreateDocumentScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     SectionHeader(
-                      title: 'Books & Line Items (${_lines.length})',
-                      subtitle:
-                          'Select from IGV Book Stall 223-book catalog or add custom lines',
+                      title: widget.store.cleanStart
+                          ? 'Line Items (${_lines.length})'
+                          : 'Books & Line Items (${_lines.length})',
+                      subtitle: widget.store.cleanStart
+                          ? 'Select from your inventory catalog or add custom lines'
+                          : 'Select from IGV Book Stall 223-book catalog or add custom lines',
                       trailing: Wrap(
                         spacing: 8,
                         children: [
@@ -696,8 +964,14 @@ class _CreateDocumentScreenState extends State<CreateDocumentScreen> {
                           ),
                           ElevatedButton.icon(
                             onPressed: _pickCatalogItem,
-                            icon: const Icon(Icons.menu_book_rounded, size: 17),
-                            label: const Text('+ Add IGV Book / Item'),
+                            icon: Icon(
+                                widget.store.cleanStart
+                                    ? Icons.inventory_2_outlined
+                                    : Icons.menu_book_rounded,
+                                size: 17),
+                            label: Text(widget.store.cleanStart
+                                ? '+ Add Catalog Item'
+                                : '+ Add IGV Book / Item'),
                           ),
                         ],
                       ),
@@ -714,15 +988,23 @@ class _CreateDocumentScreenState extends State<CreateDocumentScreen> {
                         ),
                         child: Column(
                           children: [
-                            Icon(Icons.library_books_outlined,
-                                size: 32, color: AppPalette.muted(context)),
+                            Icon(
+                                widget.store.cleanStart
+                                    ? Icons.inventory_2_outlined
+                                    : Icons.library_books_outlined,
+                                size: 32,
+                                color: AppPalette.muted(context)),
                             const SizedBox(height: 8),
-                            const Text('No books or items added yet'),
+                            Text(widget.store.cleanStart
+                                ? 'No items added yet'
+                                : 'No books or items added yet'),
                             const SizedBox(height: 8),
                             FilledButton.icon(
                               onPressed: _pickCatalogItem,
                               icon: const Icon(Icons.add_rounded, size: 17),
-                              label: const Text('Browse 223 IGV Books'),
+                              label: Text(widget.store.cleanStart
+                                  ? 'Pick from Catalog'
+                                  : 'Browse 223 IGV Books'),
                             ),
                           ],
                         ),
@@ -794,6 +1076,7 @@ class _CreateDocumentScreenState extends State<CreateDocumentScreen> {
                                   ),
                                   const SizedBox(width: 6),
                                   IconButton(
+                                    visualDensity: VisualDensity.compact,
                                     onPressed: () =>
                                         setState(() => _lines.removeAt(idx)),
                                     icon: const Icon(
@@ -970,10 +1253,14 @@ class _CreateDocumentScreenState extends State<CreateDocumentScreen> {
                     children: [
                       Icon(Icons.local_shipping_outlined, size: 19),
                       SizedBox(width: 8),
-                      Text(
-                        'Transport, E-Way Bill, TCS/TDS & Recurring Billing',
-                        style: TextStyle(
-                            fontSize: 14, fontWeight: FontWeight.w700),
+                      Expanded(
+                        child: Text(
+                          'Transport, E-Way Bill, TCS/TDS & Recurring Billing',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontSize: 14, fontWeight: FontWeight.w700),
+                        ),
                       ),
                       SizedBox(width: 8),
                       ProBadge(text: 'PRO'),
@@ -1116,6 +1403,15 @@ class _CreateDocumentScreenState extends State<CreateDocumentScreen> {
                   ],
                 ),
               ),
+              if (!isWide) ...[
+                const SizedBox(height: 14),
+                PremiumCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: summaryBody,
+                  ),
+                ),
+              ],
             ],
           );
 
@@ -1129,210 +1425,7 @@ class _CreateDocumentScreenState extends State<CreateDocumentScreen> {
             ),
             child: ListView(
               children: [
-                Text(
-                  'Summary & Settlement',
-                  style: TextStyle(
-                    fontSize: 15.5,
-                    fontWeight: FontWeight.w800,
-                    color: AppPalette.text(context),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                _sumRow('Taxable Subtotal', computed.totalTaxable),
-                if (computed.totalDiscount > 0)
-                  _sumRow('Discount', -computed.totalDiscount),
-                if (computed.totalCgst > 0) _sumRow('CGST', computed.totalCgst),
-                if (computed.totalSgst > 0) _sumRow('SGST', computed.totalSgst),
-                if (computed.totalIgst > 0) _sumRow('IGST', computed.totalIgst),
-                if (computed.tcsAmount > 0) _sumRow('TCS', computed.tcsAmount),
-                if (computed.tdsAmount > 0) _sumRow('TDS', -computed.tdsAmount),
-                if (computed.roundOff.abs() > 0.001)
-                  _sumRow('Round Off', computed.roundOff),
-                const SizedBox(height: 8),
-
-                // Extra Charges & Discount
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _extraDiscountCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration:
-                            const InputDecoration(labelText: 'Extra Disc ₹'),
-                        onChanged: (_) => setState(() {}),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    OutlinedButton.icon(
-                      onPressed: () {
-                        setState(() {
-                          _charges.add(const AdditionalCharge(
-                              label: 'Packaging / Courier', amount: 50));
-                        });
-                      },
-                      icon: const Icon(Icons.add, size: 16),
-                      label: const Text('Courier ₹50'),
-                    ),
-                  ],
-                ),
-                if (_charges.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  ..._charges.asMap().entries.map((e) => Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              '${e.value.label}: ${AppFormatters.currency(e.value.amount)}',
-                              style: const TextStyle(fontSize: 12),
-                            ),
-                          ),
-                          IconButton(
-                            onPressed: () =>
-                                setState(() => _charges.removeAt(e.key)),
-                            icon: const Icon(Icons.close, size: 15),
-                          ),
-                        ],
-                      )),
-                ],
-                if (firm.enableLoyaltyPoints &&
-                    selectedParty != null &&
-                    selectedParty.loyaltyPoints > 0 &&
-                    _docType == DocType.saleInvoice) ...[
-                  const SizedBox(height: 8),
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: AppPalette.violet.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.stars_rounded,
-                            size: 17, color: AppPalette.violet),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'Loyalty: ${selectedParty.loyaltyPoints} pts',
-                            style: const TextStyle(
-                                fontSize: 12, fontWeight: FontWeight.w600),
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: () {
-                            setState(() {
-                              _redeemPoints = _redeemPoints == 0
-                                  ? selectedParty.loyaltyPoints
-                                  : 0;
-                            });
-                          },
-                          child: Text(_redeemPoints > 0 ? 'Remove' : 'Redeem'),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-                const Divider(height: 22),
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [
-                        AppPalette.indigo.withValues(alpha: 0.12),
-                        AppPalette.crimson.withValues(alpha: 0.10),
-                      ],
-                    ),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                        color: AppPalette.primaryAccent(context)
-                            .withValues(alpha: 0.25)),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text('GRAND TOTAL',
-                          style: TextStyle(
-                              fontWeight: FontWeight.w800, fontSize: 13.5)),
-                      Text(
-                        AppFormatters.currency(computed.grandTotal),
-                        style: AppTheme.tabular(TextStyle(
-                          fontSize: 21,
-                          fontWeight: FontWeight.w900,
-                          color: AppPalette.brandRed(context),
-                        )),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 14),
-                if (_docType.affectsLedger || _docType == DocType.expense) ...[
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _paidCtrl,
-                          keyboardType: TextInputType.number,
-                          decoration: InputDecoration(
-                            labelText: _docType.isSaleFamily
-                                ? 'Received Amount ₹'
-                                : 'Paid Amount ₹',
-                          ),
-                          onChanged: (_) => setState(() {}),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      FilledButton(
-                        onPressed: () {
-                          _paidCtrl.text =
-                              computed.grandTotal.toStringAsFixed(2);
-                          setState(() {});
-                        },
-                        child: const Text('Full'),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  DropdownButtonFormField<String>(
-                    initialValue: _paymentMode,
-                    decoration:
-                        const InputDecoration(labelText: 'Payment Mode'),
-                    items: const [
-                      'Cash',
-                      'UPI',
-                      'Bank Transfer',
-                      'Card',
-                      'Cheque',
-                      'Credit',
-                    ]
-                        .map((m) => DropdownMenuItem(value: m, child: Text(m)))
-                        .toList(),
-                    onChanged: (m) {
-                      if (m != null) setState(() => _paymentMode = m);
-                    },
-                  ),
-                  if (_paymentMode != 'Cash' && _paymentMode != 'Credit') ...[
-                    const SizedBox(height: 10),
-                    DropdownButtonFormField<String>(
-                      initialValue: widget.store.bankAccounts
-                              .any((b) => b.id == _bankAccountId)
-                          ? _bankAccountId
-                          : widget.store.bankAccounts.firstOrNull?.id,
-                      decoration:
-                          const InputDecoration(labelText: 'Bank Account'),
-                      items: widget.store.bankAccounts
-                          .map((b) => DropdownMenuItem(
-                              value: b.id, child: Text(b.accountName)))
-                          .toList(),
-                      onChanged: (v) {
-                        if (v != null) setState(() => _bankAccountId = v);
-                      },
-                    ),
-                  ],
-                  const SizedBox(height: 10),
-                  _sumRow('Balance Due', computed.balanceDue,
-                      bold: true,
-                      color: computed.balanceDue > 0
-                          ? AppPalette.rose
-                          : AppPalette.emerald),
-                ],
+                ...summaryBody,
                 const SizedBox(height: 16),
                 ElevatedButton.icon(
                   onPressed: () => _save(openPreview: true),
@@ -1361,43 +1454,47 @@ class _CreateDocumentScreenState extends State<CreateDocumentScreen> {
               Expanded(child: mainForm),
               Container(
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                 decoration: BoxDecoration(
                   color: AppPalette.surface(context),
                   border: Border(
                       top: BorderSide(color: AppPalette.border(context))),
                 ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Grand Total (${_lines.length} items)',
-                              style: TextStyle(
-                                  fontSize: 11.5,
-                                  color: AppPalette.muted(context))),
-                          Text(
-                            AppFormatters.currency(computed.grandTotal),
-                            style: AppTheme.tabular(TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w800,
-                              color: AppPalette.brandRed(context),
-                            )),
-                          ),
-                        ],
+                child: SafeArea(
+                  top: false,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text('Grand Total (${_lines.length} items)',
+                                style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: AppPalette.muted(context))),
+                            Text(
+                              AppFormatters.currency(computed.grandTotal),
+                              style: AppTheme.tabular(TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                                color: AppPalette.brandRed(context),
+                              )),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                    OutlinedButton(
-                      onPressed: () => _save(openPreview: false),
-                      child: const Text('Save'),
-                    ),
-                    const SizedBox(width: 8),
-                    ElevatedButton(
-                      onPressed: () => _save(openPreview: true),
-                      child: const Text('Save & PDF'),
-                    ),
-                  ],
+                      OutlinedButton(
+                        onPressed: () => _save(openPreview: false),
+                        child: const Text('Save'),
+                      ),
+                      const SizedBox(width: 8),
+                      ElevatedButton(
+                        onPressed: () => _save(openPreview: true),
+                        child: const Text('Save & PDF'),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ],
@@ -1438,12 +1535,14 @@ class _CreateDocumentScreenState extends State<CreateDocumentScreen> {
 class _ItemPickerDialog extends StatefulWidget {
   final List<InventoryItem> items;
   final bool isPurchase;
+  final bool cleanStart;
   final ValueChanged<InventoryItem> onSelect;
 
   const _ItemPickerDialog({
     required this.items,
     required this.isPurchase,
     required this.onSelect,
+    this.cleanStart = false,
   });
 
   @override
@@ -1456,8 +1555,12 @@ class _ItemPickerDialogState extends State<_ItemPickerDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final clean = widget.cleanStart;
     final filtered = widget.items.where((it) {
-      if (_lang != 'All' && it.category != 'Books - $_lang') return false;
+      if (_lang != 'All' &&
+          (clean ? it.category.trim() != _lang : it.category != 'Books - $_lang')) {
+        return false;
+      }
       if (_query.isEmpty) return true;
       final q = _query.toLowerCase();
       return it.name.toLowerCase().contains(q) ||
@@ -1481,11 +1584,13 @@ class _ItemPickerDialogState extends State<_ItemPickerDialog> {
                 children: [
                   const Icon(Icons.menu_book_rounded, color: AppPalette.crimson),
                   const SizedBox(width: 8),
-                  const Expanded(
+                  Expanded(
                     child: Text(
-                      'IGV Book Stall Catalog (223 Titles)',
-                      style:
-                          TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                      clean
+                          ? 'Item Catalog (${widget.items.length})'
+                          : 'IGV Book Stall Catalog (223 Titles)',
+                      style: const TextStyle(
+                          fontSize: 16, fontWeight: FontWeight.w800),
                     ),
                   ),
                   IconButton(
@@ -1497,9 +1602,11 @@ class _ItemPickerDialogState extends State<_ItemPickerDialog> {
               const SizedBox(height: 10),
               TextField(
                 autofocus: true,
-                decoration: const InputDecoration(
-                  prefixIcon: Icon(Icons.search_rounded),
-                  hintText: 'Search by book title, code (IGV-TE-001), or barcode...',
+                decoration: InputDecoration(
+                  prefixIcon: const Icon(Icons.search_rounded),
+                  hintText: clean
+                      ? 'Search by item name, SKU, or barcode...'
+                      : 'Search by book title, code (IGV-TE-001), or barcode...',
                 ),
                 onChanged: (v) => setState(() => _query = v),
               ),
@@ -1514,20 +1621,45 @@ class _ItemPickerDialogState extends State<_ItemPickerDialog> {
                       onSelected: (_) => setState(() => _lang = 'All'),
                     ),
                     const SizedBox(width: 6),
-                    ...IgvBooksCatalog.languages.map((l) => Padding(
-                          padding: const EdgeInsets.only(right: 6),
-                          child: ChoiceChip(
-                            label: Text('${l.name} (${l.nativeLabel})'),
-                            selected: _lang == l.name,
-                            onSelected: (_) => setState(() => _lang = l.name),
-                          ),
-                        )),
+                    if (clean)
+                      ...(widget.items
+                              .map((it) => it.category.trim())
+                              .where((c) => c.isNotEmpty)
+                              .toSet()
+                              .toList()
+                            ..sort())
+                          .map((c) => Padding(
+                                padding: const EdgeInsets.only(right: 6),
+                                child: ChoiceChip(
+                                  label: Text(c),
+                                  selected: _lang == c,
+                                  onSelected: (_) => setState(() => _lang = c),
+                                ),
+                              ))
+                    else
+                      ...IgvBooksCatalog.languages.map((l) => Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: ChoiceChip(
+                              label: Text('${l.name} (${l.nativeLabel})'),
+                              selected: _lang == l.name,
+                              onSelected: (_) => setState(() => _lang = l.name),
+                            ),
+                          )),
                   ],
                 ),
               ),
               const SizedBox(height: 10),
               Expanded(
-                child: ListView.separated(
+                child: filtered.isEmpty
+                    ? Center(
+                        child: Text(
+                          widget.items.isEmpty
+                              ? 'Your inventory is empty. Close this dialog and tap "Custom Line", or add items under Inventory first.'
+                              : 'No matching items found.',
+                          textAlign: TextAlign.center,
+                        ),
+                      )
+                    : ListView.separated(
                   itemCount: filtered.length,
                   separatorBuilder: (_, _) => const Divider(height: 1),
                   itemBuilder: (ctx, i) {

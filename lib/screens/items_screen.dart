@@ -38,8 +38,12 @@ class _ItemsScreenState extends State<ItemsScreen>
   }
 
   List<InventoryItem> get _filteredItems {
+    final clean = widget.store.cleanStart;
     return widget.store.items.where((it) {
-      if (_langFilter != 'All' && it.category != 'Books - $_langFilter') {
+      if (_langFilter != 'All' &&
+          (clean
+              ? it.category.trim() != _langFilter
+              : it.category != 'Books - $_langFilter')) {
         return false;
       }
       if (_lowStockOnly && !it.isLowStock) return false;
@@ -54,12 +58,14 @@ class _ItemsScreenState extends State<ItemsScreen>
   }
 
   void _openItemEditor([InventoryItem? existing]) {
+    final clean = widget.store.cleanStart;
     final nameCtrl = TextEditingController(text: existing?.name ?? '');
     final codeCtrl = TextEditingController(text: existing?.itemCode ?? '');
     final barcodeCtrl = TextEditingController(text: existing?.barcode ?? '');
-    final hsnCtrl = TextEditingController(text: existing?.hsnSac ?? '4901');
-    final catCtrl =
-        TextEditingController(text: existing?.category ?? 'Books - Telugu');
+    final hsnCtrl =
+        TextEditingController(text: existing?.hsnSac ?? (clean ? '' : '4901'));
+    final catCtrl = TextEditingController(
+        text: existing?.category ?? (clean ? 'General' : 'Books - Telugu'));
     final saleCtrl = TextEditingController(
         text: existing != null ? existing.salePrice.toStringAsFixed(0) : '100');
     final wholesaleCtrl = TextEditingController(
@@ -78,8 +84,8 @@ class _ItemsScreenState extends State<ItemsScreen>
         text: existing != null
             ? existing.minStockAlert.toStringAsFixed(0)
             : '5');
-    final rackCtrl =
-        TextEditingController(text: existing?.locationRack ?? 'TE-Rack-1');
+    final rackCtrl = TextEditingController(
+        text: existing?.locationRack ?? (clean ? 'Rack A' : 'TE-Rack-1'));
 
     bool isService = existing?.isService ?? false;
     double gstRate = existing?.gstRate ?? 0.0;
@@ -94,7 +100,9 @@ class _ItemsScreenState extends State<ItemsScreen>
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setD) => AlertDialog(
-          title: Text(existing == null ? 'Add Book / Item' : 'Edit Item'),
+          title: Text(existing == null
+              ? (clean ? 'Add Item / Service' : 'Add Book / Item')
+              : 'Edit Item'),
           content: SizedBox(
             width: 560,
             child: SingleChildScrollView(
@@ -109,8 +117,10 @@ class _ItemsScreenState extends State<ItemsScreen>
                   ),
                   TextField(
                     controller: nameCtrl,
-                    decoration: const InputDecoration(
-                        labelText: 'Book Title / Item Name *'),
+                    decoration: InputDecoration(
+                        labelText: clean
+                            ? 'Item / Service Name *'
+                            : 'Book Title / Item Name *'),
                   ),
                   const SizedBox(height: 10),
                   Row(
@@ -126,8 +136,8 @@ class _ItemsScreenState extends State<ItemsScreen>
                       Expanded(
                         child: TextField(
                           controller: barcodeCtrl,
-                          decoration:
-                              const InputDecoration(labelText: 'ISBN / Barcode'),
+                          decoration: InputDecoration(
+                              labelText: clean ? 'Barcode / SKU' : 'ISBN / Barcode'),
                         ),
                       ),
                     ],
@@ -138,8 +148,8 @@ class _ItemsScreenState extends State<ItemsScreen>
                       Expanded(
                         child: TextField(
                           controller: catCtrl,
-                          decoration: const InputDecoration(
-                              labelText: 'Category / Language'),
+                          decoration: InputDecoration(
+                              labelText: clean ? 'Category' : 'Category / Language'),
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -288,7 +298,7 @@ class _ItemsScreenState extends State<ItemsScreen>
               onPressed: () async {
                 if (nameCtrl.text.trim().isEmpty) return;
                 final stock = double.tryParse(stockCtrl.text.trim()) ?? 0;
-                final defGd = widget.store.godowns.firstOrNull?.id ?? 'gd_te';
+                final defGd = widget.store.godowns.firstOrNull?.id ?? 'gd_1';
                 final sale = double.tryParse(saleCtrl.text.trim()) ?? 0;
                 final item = (existing ??
                         InventoryItem(
@@ -564,18 +574,26 @@ class _ItemsScreenState extends State<ItemsScreen>
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Text(
-                        'IGV Book Stall Inventory',
+                        store.cleanStart
+                            ? 'Inventory & Catalog'
+                            : 'IGV Book Stall Inventory',
                         style: TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.w800,
                           color: AppPalette.text(context),
                         ),
                       ),
-                      const ProBadge(text: '223 BOOKS CATALOG'),
+                      ProBadge(
+                        text: store.cleanStart
+                            ? '${store.items.length} ITEMS'
+                            : '223 BOOKS CATALOG',
+                      ),
                     ],
                   ),
                   Text(
-                    '${store.items.length} Titles • ${totalUnits.toInt()} Total Copies • Value: ${AppFormatters.currency(store.totalStockValue)}',
+                    store.cleanStart
+                        ? '${store.items.length} Items • ${totalUnits.toInt()} Total Qty • Value: ${AppFormatters.currency(store.totalStockValue)}'
+                        : '${store.items.length} Titles • ${totalUnits.toInt()} Total Copies • Value: ${AppFormatters.currency(store.totalStockValue)}',
                     style: TextStyle(
                         fontSize: 12.5, color: AppPalette.muted(context)),
                   ),
@@ -586,19 +604,34 @@ class _ItemsScreenState extends State<ItemsScreen>
                 children: [
                   OutlinedButton.icon(
                     onPressed: () async {
+                      final clean = store.cleanStart;
                       final bytes = await PdfInvoiceService.buildReportPdf(
                         firm: store.activeFirm,
-                        reportTitle: 'IGV BOOK STALL — COMPLETE RATE LIST',
-                        subtitle: '5 Languages • ${filtered.length} Books',
-                        headers: const [
-                          'Code',
-                          'Book Title',
-                          'Language',
-                          'Retail MRP',
-                          'Wholesale (5+)',
-                          'Stock',
-                          'Barcode',
-                        ],
+                        reportTitle: clean
+                            ? '${store.activeFirm.name.toUpperCase()} — RATE LIST'
+                            : 'IGV BOOK STALL — COMPLETE RATE LIST',
+                        subtitle: clean
+                            ? '${filtered.length} Items'
+                            : '5 Languages • ${filtered.length} Books',
+                        headers: clean
+                            ? const [
+                                'Code',
+                                'Item Name',
+                                'Category',
+                                'Sale MRP',
+                                'Wholesale',
+                                'Stock',
+                                'Barcode',
+                              ]
+                            : const [
+                                'Code',
+                                'Book Title',
+                                'Language',
+                                'Retail MRP',
+                                'Wholesale (5+)',
+                                'Stock',
+                                'Barcode',
+                              ],
                         rows: filtered
                             .map((i) => [
                                   i.itemCode,
@@ -619,7 +652,8 @@ class _ItemsScreenState extends State<ItemsScreen>
                   ElevatedButton.icon(
                     onPressed: () => _openItemEditor(),
                     icon: const Icon(Icons.add_rounded, size: 18),
-                    label: const Text('Add Book / Item'),
+                    label: Text(
+                        store.cleanStart ? 'Add Item / Service' : 'Add Book / Item'),
                   ),
                 ],
               ),
@@ -637,11 +671,14 @@ class _ItemsScreenState extends State<ItemsScreen>
             controller: _tabs,
             isScrollable: true,
             tabAlignment: TabAlignment.start,
-            tabs: const [
-              Tab(text: 'Book Catalog & Stock'),
-              Tab(text: 'Godowns / Racks'),
-              Tab(text: 'Batches & Serials'),
-              Tab(text: 'Price Lists & Units'),
+            tabs: [
+              Tab(
+                  text: store.cleanStart
+                      ? 'Items & Stock'
+                      : 'Book Catalog & Stock'),
+              const Tab(text: 'Godowns / Racks'),
+              const Tab(text: 'Batches & Serials'),
+              const Tab(text: 'Price Lists & Units'),
             ],
           ),
         ),
@@ -656,10 +693,11 @@ class _ItemsScreenState extends State<ItemsScreen>
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 20),
                     child: TextField(
-                      decoration: const InputDecoration(
-                        prefixIcon: Icon(Icons.search_rounded),
-                        hintText:
-                            'Search Telugu/Kannada/Odia/Urdu/Hindi book, code, barcode...',
+                      decoration: InputDecoration(
+                        prefixIcon: const Icon(Icons.search_rounded),
+                        hintText: store.cleanStart
+                            ? 'Search item name, SKU, barcode, or category...'
+                            : 'Search Telugu/Kannada/Odia/Urdu/Hindi book, code, barcode...',
                       ),
                       onChanged: (v) => setState(() => _search = v),
                     ),
@@ -683,21 +721,52 @@ class _ItemsScreenState extends State<ItemsScreen>
                           onSelected: (_) => setState(() => _langFilter = 'All'),
                         ),
                         const SizedBox(width: 6),
-                        ...IgvBooksCatalog.languages.map((l) => Padding(
-                              padding: const EdgeInsets.only(right: 6),
-                              child: ChoiceChip(
-                                label: Text('${l.name} (${l.nativeLabel})'),
-                                selected: _langFilter == l.name,
-                                onSelected: (_) =>
-                                    setState(() => _langFilter = l.name),
-                              ),
-                            )),
+                        if (store.cleanStart)
+                          ...(store.items
+                                  .map((it) => it.category.trim())
+                                  .where((c) => c.isNotEmpty)
+                                  .toSet()
+                                  .toList()
+                                ..sort())
+                              .map((c) => Padding(
+                                    padding: const EdgeInsets.only(right: 6),
+                                    child: ChoiceChip(
+                                      label: Text(c),
+                                      selected: _langFilter == c,
+                                      onSelected: (_) =>
+                                          setState(() => _langFilter = c),
+                                    ),
+                                  ))
+                        else
+                          ...IgvBooksCatalog.languages.map((l) => Padding(
+                                padding: const EdgeInsets.only(right: 6),
+                                child: ChoiceChip(
+                                  label: Text('${l.name} (${l.nativeLabel})'),
+                                  selected: _langFilter == l.name,
+                                  onSelected: (_) =>
+                                      setState(() => _langFilter = l.name),
+                                ),
+                              )),
                       ],
                     ),
                   ),
                   const SizedBox(height: 10),
                   Expanded(
-                    child: ListView.separated(
+                    child: filtered.isEmpty
+                        ? EmptyStateView(
+                            icon: Icons.inventory_2_outlined,
+                            title: store.items.isEmpty
+                                ? 'No Items Added Yet'
+                                : 'No Matching Items',
+                            message: store.items.isEmpty
+                                ? 'Tap "Add Item / Service" to add products, prices, GST rates & opening stock.'
+                                : 'Clear your search text or category filter to see items.',
+                            ctaLabel:
+                                store.items.isEmpty ? 'Add First Item' : null,
+                            onCta:
+                                store.items.isEmpty ? () => _openItemEditor() : null,
+                          )
+                        : ListView.separated(
                       padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
                       itemCount: filtered.length,
                       separatorBuilder: (_, _) => const SizedBox(height: 8),
@@ -728,10 +797,12 @@ class _ItemsScreenState extends State<ItemsScreen>
                                             borderRadius:
                                                 BorderRadius.circular(8),
                                           ),
-                                          child: Text(
-                                            it.itemCode.isNotEmpty
-                                                ? it.itemCode
-                                                : 'BOOK',
+                                            child: Text(
+                                              it.itemCode.isNotEmpty
+                                                  ? it.itemCode
+                                                  : (store.cleanStart
+                                                      ? 'ITEM'
+                                                      : 'BOOK'),
                                             style: TextStyle(
                                               fontSize: 10.5,
                                               fontWeight: FontWeight.w800,
@@ -795,16 +866,19 @@ class _ItemsScreenState extends State<ItemsScreen>
                                     store.deleteItem(it.id);
                                   }
                                 },
-                                itemBuilder: (_) => const [
-                                  PopupMenuItem(
+                                itemBuilder: (_) => [
+                                  const PopupMenuItem(
                                       value: 'adjust',
                                       child: Text('Adjust / Transfer Stock')),
-                                  PopupMenuItem(
+                                  const PopupMenuItem(
                                       value: 'batch',
                                       child: Text('Add Batch / Serial')),
                                   PopupMenuItem(
-                                      value: 'edit', child: Text('Edit Book')),
-                                  PopupMenuItem(
+                                      value: 'edit',
+                                      child: Text(store.cleanStart
+                                          ? 'Edit Item'
+                                          : 'Edit Book')),
+                                  const PopupMenuItem(
                                       value: 'delete', child: Text('Delete')),
                                 ],
                               ),
@@ -846,8 +920,9 @@ class _ItemsScreenState extends State<ItemsScreen>
                           title: Text(g.name,
                               style:
                                   const TextStyle(fontWeight: FontWeight.w700)),
-                          subtitle: Text(
-                              '${g.location}\n${itemsInGd.length} titles • ${totalCopies.toInt()} copies'),
+                          subtitle: Text(store.cleanStart
+                              ? '${g.location.isEmpty ? 'Default Location' : g.location}\n${itemsInGd.length} items • ${totalCopies.toInt()} units'
+                              : '${g.location}\n${itemsInGd.length} titles • ${totalCopies.toInt()} copies'),
                           trailing: Text(
                             AppFormatters.currency(val),
                             style: AppTheme.tabular(const TextStyle(
@@ -891,12 +966,13 @@ class _ItemsScreenState extends State<ItemsScreen>
                   const SizedBox(height: 12),
                   if (store.items
                       .every((i) => i.batches.isEmpty && i.serials.isEmpty))
-                    const PremiumCard(
+                    PremiumCard(
                       child: EmptyStateView(
                         icon: Icons.qr_code_scanner_rounded,
                         title: 'No Batches or Serials Logged',
-                        message:
-                            'Use "Add Batch / Serial" on any IGV book from the catalog menu to track print batches or numbered copies.',
+                        message: store.cleanStart
+                            ? 'Use "Add Batch / Serial" on any item from the catalog menu to track batches, expiry dates, or serial numbers.'
+                            : 'Use "Add Batch / Serial" on any IGV book from the catalog menu to track print batches or numbered copies.',
                       ),
                     )
                   else
@@ -924,7 +1000,15 @@ class _ItemsScreenState extends State<ItemsScreen>
               ),
 
               // Tab 4: Wholesale / VIP Price Lists
-              ListView.separated(
+              filtered.isEmpty
+                  ? EmptyStateView(
+                      icon: Icons.price_change_outlined,
+                      title: 'No Price List Items Yet',
+                      message: store.items.isEmpty
+                          ? 'Add items in Inventory to view retail, wholesale & VIP price tiers.'
+                          : 'No items match the current filter.',
+                    )
+                  : ListView.separated(
                 padding: const EdgeInsets.all(20),
                 itemCount: filtered.length,
                 separatorBuilder: (_, _) => const Divider(height: 1),

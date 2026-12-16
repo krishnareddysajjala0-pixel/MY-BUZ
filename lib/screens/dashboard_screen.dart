@@ -133,19 +133,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(22),
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                Color(0xFF0A162E),
-                Color(0xFF0F3D75),
-                Color(0xFF0D9488),
-              ],
+            gradient: AppPalette.heroGradient,
+            border: Border.all(
+              color: AppPalette.goldLight.withValues(alpha: 0.22),
             ),
             boxShadow: [
               BoxShadow(
-                color: AppPalette.indigo.withValues(alpha: 0.25),
-                blurRadius: 24,
+                color: AppPalette.indigo.withValues(alpha: 0.28),
+                blurRadius: 26,
                 offset: const Offset(0, 10),
               ),
             ],
@@ -180,18 +175,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 9, vertical: 3),
                             decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.16),
+                              color: AppPalette.goldLight.withValues(alpha: 0.14),
                               borderRadius: BorderRadius.circular(20),
                               border: Border.all(
-                                  color: Colors.white.withValues(alpha: 0.28)),
+                                  color: AppPalette.goldLight
+                                      .withValues(alpha: 0.55)),
                             ),
                             child: const Text(
                               'MY BUZ PRO SUITE',
                               style: TextStyle(
-                                color: Colors.white,
+                                color: AppPalette.goldLight,
                                 fontSize: 10,
                                 fontWeight: FontWeight.w800,
-                                letterSpacing: 0.6,
+                                letterSpacing: 0.7,
                               ),
                             ),
                           ),
@@ -199,7 +195,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '${store.activeFirm.tagline} • ${store.items.length} Books Live',
+                        '${store.activeFirm.tagline} • ${store.items.length} ${store.cleanStart ? 'Items' : 'Books'} Live',
                         style: const TextStyle(
                             fontSize: 12.5, color: Colors.white70),
                       ),
@@ -383,7 +379,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 onTap: () => widget.onNavigate(7),
               ),
               GlassKpiCard(
-                title: 'IGV Book Inventory Value',
+                title: store.cleanStart
+                    ? 'Inventory Stock Value'
+                    : 'IGV Book Inventory Value',
                 value: AppFormatters.currency(stockVal),
                 subtitle:
                     '${store.items.length} titles • ${lowStock.length} low stock alerts',
@@ -574,15 +572,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         color: AppPalette.emerald.withValues(alpha: 0.08),
                         borderRadius: BorderRadius.circular(14),
                       ),
-                      child: const Row(
+                      child: Row(
                         children: [
-                          Icon(Icons.verified_rounded,
+                          const Icon(Icons.verified_rounded,
                               color: AppPalette.emerald),
-                          SizedBox(width: 10),
+                          const SizedBox(width: 10),
                           Expanded(
                             child: Text(
-                              'All party dues and IGV book rack stock levels are healthy!',
-                              style: TextStyle(fontWeight: FontWeight.w600),
+                              store.cleanStart
+                                  ? 'All party dues and inventory stock levels are healthy!'
+                                  : 'All party dues and IGV book rack stock levels are healthy!',
+                              style: const TextStyle(fontWeight: FontWeight.w600),
                             ),
                           ),
                         ],
@@ -660,7 +660,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   if (lowStock.isNotEmpty) ...[
                     const SizedBox(height: 8),
                     Text(
-                      'Low Stock Books (${lowStock.length})',
+                      store.cleanStart
+                          ? 'Low Stock Items (${lowStock.length})'
+                          : 'Low Stock Books (${lowStock.length})',
                       style: const TextStyle(
                           fontWeight: FontWeight.w700,
                           fontSize: 12.5,
@@ -703,88 +705,200 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ),
         const SizedBox(height: 18),
 
-        // IGV 5-Language Book Distribution (Distinctive My Buz Catalog Widget)
+        // Category / Catalog Distribution Pulse
         PremiumCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               SectionHeader(
-                title: 'IGV 5-Language Book Catalog Pulse',
-                subtitle: 'Tap to inspect rack stock across all 223 publications',
+                title: store.cleanStart
+                    ? 'Inventory Category Pulse'
+                    : 'IGV 5-Language Book Catalog Pulse',
+                subtitle: store.cleanStart
+                    ? (store.items.isEmpty
+                        ? 'Add your first product or service to see live stock distribution'
+                        : 'Tap any category to inspect stock across ${store.items.length} items')
+                    : 'Tap to inspect rack stock across all ${store.items.length} publications',
                 trailing: TextButton(
                   onPressed: () => widget.onNavigate(2),
-                  child: const Text('Browse Catalog →'),
+                  child: Text(
+                      store.items.isEmpty ? '+ Add Item →' : 'Browse Catalog →'),
                 ),
               ),
               const SizedBox(height: 12),
-              Wrap(
-                spacing: 12,
-                runSpacing: 10,
-                children: IgvBooksCatalog.languages.map((lang) {
-                  final count = store.items
-                      .where((it) => it.category == 'Books - ${lang.name}')
-                      .length;
-                  final copies = store.items
-                      .where((it) => it.category == 'Books - ${lang.name}')
-                      .fold<int>(0, (s, it) => s + it.currentStock.toInt());
-                  final col = Color(lang.colorHex);
-                  return InkWell(
-                    borderRadius: BorderRadius.circular(14),
-                    onTap: () => widget.onNavigate(2),
-                    child: Container(
-                      width: 210,
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: col.withValues(alpha: 0.08),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: col.withValues(alpha: 0.25)),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                '${lang.name} (${lang.nativeLabel})',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 13,
+              if (store.cleanStart)
+                if (store.items.isEmpty)
+                  EmptyStateView(
+                    icon: Icons.inventory_2_outlined,
+                    title: 'Your Inventory is Empty',
+                    message:
+                        'Start fresh by adding your products, SKUs, or services with GST rates and opening stock.',
+                    ctaLabel: 'Add First Item',
+                    onCta: () => widget.onNavigate(2),
+                  )
+                else
+                  Builder(builder: (context) {
+                    final catMap = <String, List<double>>{};
+                    for (final it in store.items) {
+                      final cat =
+                          it.category.trim().isEmpty ? 'General' : it.category;
+                      final stats = catMap.putIfAbsent(cat, () => [0, 0]);
+                      stats[0] += 1;
+                      stats[1] += it.currentStock;
+                    }
+                    final entries = catMap.entries.toList()
+                      ..sort((a, b) => b.value[0].compareTo(a.value[0]));
+                    const palette = [
+                      AppPalette.crimson,
+                      AppPalette.cobalt,
+                      AppPalette.emerald,
+                      AppPalette.amber,
+                      AppPalette.violet,
+                      AppPalette.sky,
+                    ];
+                    return Wrap(
+                      spacing: 12,
+                      runSpacing: 10,
+                      children: entries.take(6).toList().asMap().entries.map((e) {
+                        final idx = e.key;
+                        final catName = e.value.key;
+                        final count = e.value.value[0].toInt();
+                        final qtySum = e.value.value[1].toInt();
+                        final col = palette[idx % palette.length];
+                        return InkWell(
+                          borderRadius: BorderRadius.circular(14),
+                          onTap: () => widget.onNavigate(2),
+                          child: Container(
+                            width: 210,
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: col.withValues(alpha: 0.08),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                  color: col.withValues(alpha: 0.25)),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        catName,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 13,
+                                          color: col,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      '$count items',
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppPalette.text(context),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 6),
+                                LinearProgressIndicator(
+                                  value: (count / store.items.length)
+                                      .clamp(0.05, 1.0),
                                   color: col,
+                                  backgroundColor: col.withValues(alpha: 0.15),
+                                  minHeight: 6,
+                                  borderRadius: BorderRadius.circular(4),
                                 ),
-                              ),
-                              Text(
-                                '$count titles',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppPalette.text(context),
+                                const SizedBox(height: 4),
+                                Text(
+                                  '$qtySum units in stock',
+                                  style: TextStyle(
+                                      fontSize: 11,
+                                      color: AppPalette.muted(context)),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
-                          const SizedBox(height: 6),
-                          LinearProgressIndicator(
-                            value: store.items.isEmpty
-                                ? 0
-                                : (count / store.items.length).clamp(0.05, 1.0),
-                            color: col,
-                            backgroundColor: col.withValues(alpha: 0.15),
-                            minHeight: 6,
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            '$copies copies in stock',
-                            style: TextStyle(
-                                fontSize: 11, color: AppPalette.muted(context)),
-                          ),
-                        ],
+                        );
+                      }).toList(),
+                    );
+                  })
+              else
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 10,
+                  children: IgvBooksCatalog.languages.map((lang) {
+                    final count = store.items
+                        .where((it) => it.category == 'Books - ${lang.name}')
+                        .length;
+                    final copies = store.items
+                        .where((it) => it.category == 'Books - ${lang.name}')
+                        .fold<int>(0, (s, it) => s + it.currentStock.toInt());
+                    final col = Color(lang.colorHex);
+                    return InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () => widget.onNavigate(2),
+                      child: Container(
+                        width: 210,
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: col.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: col.withValues(alpha: 0.25)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  '${lang.name} (${lang.nativeLabel})',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 13,
+                                    color: col,
+                                  ),
+                                ),
+                                Text(
+                                  '$count titles',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppPalette.text(context),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            LinearProgressIndicator(
+                              value: store.items.isEmpty
+                                  ? 0
+                                  : (count / store.items.length).clamp(0.05, 1.0),
+                              color: col,
+                              backgroundColor: col.withValues(alpha: 0.15),
+                              minHeight: 6,
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              '$copies copies in stock',
+                              style: TextStyle(
+                                  fontSize: 11, color: AppPalette.muted(context)),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                  );
-                }).toList(),
-              ),
+                    );
+                  }).toList(),
+                ),
             ],
           ),
         ),

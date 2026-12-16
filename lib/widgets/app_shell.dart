@@ -35,8 +35,42 @@ class AppShell extends StatefulWidget {
   State<AppShell> createState() => _AppShellState();
 }
 
-class _AppShellState extends State<AppShell> {
+class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   bool _sidebarCollapsed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    widget.store.onIncomingOnlineOrder = (msg) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: AppPalette.emerald,
+          content: Text(msg),
+          action: SnackBarAction(
+            label: 'View Order',
+            textColor: Colors.white,
+            onPressed: () => widget.store.setNavIndex(8),
+          ),
+        ),
+      );
+    };
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      widget.store.onAppResumed();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    widget.store.onIncomingOnlineOrder = null;
+    super.dispose();
+  }
 
   static const List<_NavItem> _navItems = [
     _NavItem('Dashboard', Icons.space_dashboard_outlined, Icons.space_dashboard_rounded),
@@ -50,6 +84,20 @@ class _AppShellState extends State<AppShell> {
     _NavItem('Online Store', Icons.storefront_outlined, Icons.storefront_rounded),
     _NavItem('Settings', Icons.tune_outlined, Icons.tune_rounded),
   ];
+
+  List<_NavItem> _navItemsFor(AppStore store) {
+    if (!store.cleanStart) return _navItems;
+    return [
+      _navItems[0],
+      _navItems[1],
+      const _NavItem(
+        'Inventory',
+        Icons.inventory_2_outlined,
+        Icons.inventory_2_rounded,
+      ),
+      ..._navItems.sublist(3),
+    ];
+  }
 
   void _openGlobalSearch() {
     String query = '';
@@ -92,10 +140,11 @@ class _AppShellState extends State<AppShell> {
                   children: [
                     TextField(
                       autofocus: true,
-                      decoration: const InputDecoration(
-                        prefixIcon: Icon(Icons.search_rounded),
-                        hintText:
-                            'Search 223 IGV books, parties, invoices, reports... (Ctrl+K)',
+                      decoration: InputDecoration(
+                        prefixIcon: const Icon(Icons.search_rounded),
+                        hintText: widget.store.cleanStart
+                            ? 'Search items, parties, invoices, reports... (Ctrl+K)'
+                            : 'Search 223 IGV books, parties, invoices, reports... (Ctrl+K)',
                       ),
                       onChanged: (v) => setD(() => query = v),
                     ),
@@ -104,7 +153,12 @@ class _AppShellState extends State<AppShell> {
                       child: ListView(
                         children: [
                           if (matchedBooks.isNotEmpty) ...[
-                            _searchHeader(ctx, 'IGV Books (${matchedBooks.length})'),
+                            _searchHeader(
+                              ctx,
+                              widget.store.cleanStart
+                                  ? 'Items & Catalog (${matchedBooks.length})'
+                                  : 'IGV Books (${matchedBooks.length})',
+                            ),
                             ...matchedBooks.map((b) => ListTile(
                                   dense: true,
                                   leading: const Icon(Icons.menu_book_rounded,
@@ -435,8 +489,12 @@ class _AppShellState extends State<AppShell> {
                             Expanded(
                               child: Text(
                                 isMobile
-                                    ? 'Search IGV books, parties...'
-                                    : 'Search 223 IGV books, parties, invoices... (Ctrl+K)',
+                                    ? (store.cleanStart
+                                        ? 'Search items, parties...'
+                                        : 'Search IGV books, parties...')
+                                    : (store.cleanStart
+                                        ? 'Search items, parties, invoices... (Ctrl+K)'
+                                        : 'Search 223 IGV books, parties, invoices... (Ctrl+K)'),
                                 style: TextStyle(
                                     fontSize: 12.5,
                                     color: AppPalette.muted(context)),
@@ -540,13 +598,25 @@ class _AppShellState extends State<AppShell> {
                     ),
                     const SizedBox(width: 8),
                     IconButton(
-                      tooltip: 'Sync Data',
+                      tooltip: store.isSupabaseSignedIn
+                          ? 'Live Sync with Supabase Cloud'
+                          : 'Sync Data',
                       onPressed: () async {
                         await store.triggerCloudSync();
+                        String msg = store.cleanStart
+                            ? 'Business data synced locally!'
+                            : 'IGV Book Stall data synced!';
+                        if (store.isSupabaseSignedIn) {
+                          try {
+                            await store.syncSupabaseNow();
+                            msg = 'Synced live with ${store.supabaseEmail}!';
+                          } catch (_) {
+                            msg = 'Saved locally (cloud sync queued offline).';
+                          }
+                        }
                         if (context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                                content: Text('IGV Book Stall data synced!')),
+                            SnackBar(content: Text(msg)),
                           );
                         }
                       },
@@ -603,24 +673,28 @@ class _AppShellState extends State<AppShell> {
                       _openMoreModulesSheet();
                     }
                   },
-                  destinations: const [
-                    NavigationDestination(
+                  destinations: [
+                    const NavigationDestination(
                         icon: Icon(Icons.space_dashboard_outlined),
                         selectedIcon: Icon(Icons.space_dashboard_rounded),
                         label: 'Home'),
-                    NavigationDestination(
+                    const NavigationDestination(
                         icon: Icon(Icons.people_outline_rounded),
                         selectedIcon: Icon(Icons.people_rounded),
                         label: 'Parties'),
                     NavigationDestination(
-                        icon: Icon(Icons.menu_book_outlined),
-                        selectedIcon: Icon(Icons.menu_book_rounded),
-                        label: 'Books'),
-                    NavigationDestination(
+                        icon: Icon(store.cleanStart
+                            ? Icons.inventory_2_outlined
+                            : Icons.menu_book_outlined),
+                        selectedIcon: Icon(store.cleanStart
+                            ? Icons.inventory_2_rounded
+                            : Icons.menu_book_rounded),
+                        label: store.cleanStart ? 'Items' : 'Books'),
+                    const NavigationDestination(
                         icon: Icon(Icons.receipt_long_outlined),
                         selectedIcon: Icon(Icons.receipt_long_rounded),
                         label: 'Billing'),
-                    NavigationDestination(
+                    const NavigationDestination(
                         icon: Icon(Icons.grid_view_rounded),
                         label: 'More'),
                   ],
@@ -636,7 +710,7 @@ class _AppShellState extends State<AppShell> {
                       duration: const Duration(milliseconds: 200),
                       width: _sidebarCollapsed ? 78 : 248,
                       decoration: const BoxDecoration(
-                        color: AppPalette.sidebarBg,
+                        gradient: AppPalette.sidebarGradient,
                         border: Border(
                             right: BorderSide(color: AppPalette.sidebarBorder)),
                       ),
@@ -655,17 +729,21 @@ class _AppShellState extends State<AppShell> {
                                       begin: Alignment.topLeft,
                                       end: Alignment.bottomRight,
                                       colors: [
-                                        AppPalette.crimsonBright,
+                                        AppPalette.indigo,
                                         AppPalette.crimson,
                                       ],
                                     ),
                                     borderRadius: BorderRadius.circular(11),
+                                    border: Border.all(
+                                      color: AppPalette.goldLight
+                                          .withValues(alpha: 0.48),
+                                    ),
                                     boxShadow: [
                                       BoxShadow(
                                         color: AppPalette.crimson
                                             .withValues(alpha: 0.35),
-                                        blurRadius: 10,
-                                        offset: const Offset(0, 3),
+                                        blurRadius: 12,
+                                        offset: const Offset(0, 4),
                                       ),
                                     ],
                                   ),
@@ -680,12 +758,12 @@ class _AppShellState extends State<AppShell> {
                                 ),
                                 if (!_sidebarCollapsed) ...[
                                   const SizedBox(width: 10),
-                                  const Expanded(
+                                  Expanded(
                                     child: Column(
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
                                       children: [
-                                        Text(
+                                        const Text(
                                           'My Buz',
                                           style: TextStyle(
                                             color: Colors.white,
@@ -694,11 +772,16 @@ class _AppShellState extends State<AppShell> {
                                           ),
                                         ),
                                         Text(
-                                          'IGV Book Stall Suite',
-                                          style: TextStyle(
+                                          store.cleanStart
+                                              ? store.activeFirm.businessType
+                                              : 'IGV Book Stall Suite',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
                                             fontSize: 10.5,
-                                            color: AppPalette.crimsonBright,
+                                            color: AppPalette.goldLight,
                                             fontWeight: FontWeight.w700,
+                                            letterSpacing: 0.2,
                                           ),
                                         ),
                                       ],
@@ -743,9 +826,9 @@ class _AppShellState extends State<AppShell> {
                             child: ListView.builder(
                               padding:
                                   const EdgeInsets.symmetric(horizontal: 10),
-                              itemCount: _navItems.length,
+                              itemCount: _navItemsFor(store).length,
                               itemBuilder: (ctx, idx) {
-                                final item = _navItems[idx];
+                                final item = _navItemsFor(store)[idx];
                                 final selected = store.navIndex == idx;
                                 return Padding(
                                   padding: const EdgeInsets.only(bottom: 3),
@@ -759,15 +842,21 @@ class _AppShellState extends State<AppShell> {
                                         vertical: 10,
                                       ),
                                       decoration: BoxDecoration(
-                                        color: selected
-                                            ? AppPalette.crimson
-                                                .withValues(alpha: 0.22)
-                                            : Colors.transparent,
+                                        gradient: selected
+                                            ? LinearGradient(
+                                                colors: [
+                                                  AppPalette.crimson
+                                                      .withValues(alpha: 0.28),
+                                                  AppPalette.indigo
+                                                      .withValues(alpha: 0.38),
+                                                ],
+                                              )
+                                            : null,
                                         borderRadius: BorderRadius.circular(12),
                                         border: selected
                                             ? Border.all(
-                                                color: AppPalette.crimsonBright
-                                                    .withValues(alpha: 0.45))
+                                                color: AppPalette.goldLight
+                                                    .withValues(alpha: 0.36))
                                             : null,
                                       ),
                                       child: Row(
@@ -840,7 +929,11 @@ class _AppShellState extends State<AppShell> {
                                             overflow: TextOverflow.ellipsis,
                                           ),
                                           Text(
-                                            '${store.activeStaff.role} • F2 POS',
+                                            store.activeFirm.email.isNotEmpty
+                                                ? store.activeFirm.email
+                                                : '${store.activeStaff.role} • F2 POS',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
                                             style: const TextStyle(
                                                 fontSize: 10,
                                                 color: Colors.white60),
@@ -860,7 +953,7 @@ class _AppShellState extends State<AppShell> {
                       selectedIndex: store.navIndex,
                       onDestinationSelected: store.setNavIndex,
                       labelType: NavigationRailLabelType.all,
-                      destinations: _navItems
+                      destinations: _navItemsFor(store)
                           .map((i) => NavigationRailDestination(
                                 icon: Icon(i.icon),
                                 selectedIcon: Icon(i.activeIcon),
@@ -904,8 +997,8 @@ class _AppShellState extends State<AppShell> {
               style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
             ),
           ),
-          ...List.generate(_navItems.length, (idx) {
-            final item = _navItems[idx];
+          ...List.generate(_navItemsFor(widget.store).length, (idx) {
+            final item = _navItemsFor(widget.store)[idx];
             return ListTile(
               leading: Icon(item.icon, color: AppPalette.primaryAccent(ctx)),
               title: Text(item.label,
