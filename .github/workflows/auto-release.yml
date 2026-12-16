@@ -1,0 +1,118 @@
+name: Auto Build & Release (My Buz)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v1.0.1)'
+        required: true
+        default: 'v1.0.1'
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+      - run: flutter analyze --no-pub
+      - run: flutter test --no-pub
+      - run: flutter build windows --release --dart-define=CLEAN_START=true
+
+      - name: Package Windows Portable ZIP
+        shell: pwsh
+        run: |
+          $ver = if ("${{ github.event.inputs.tag }}" -ne "") { "${{ github.event.inputs.tag }}" } else { "${{ github.ref_name }}" }
+          $outDir = "release_assets"
+          New-Item -ItemType Directory -Path $outDir -Force | Out-Null
+          $zip = "$outDir/MyBuz-Windows-$ver.zip"
+          Compress-Archive -Path "build/windows/x64/runner/Release/*" -DestinationPath $zip -CompressionLevel Optimal
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash
+          "$hash  MyBuz-Windows-$ver.zip" | Out-File -FilePath "$outDir/windows-sha256.txt" -Encoding utf8
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-release
+          path: release_assets/*
+
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Decode Release Keystore (if configured in GitHub Secrets)
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEY_PROPS: ${{ secrets.ANDROID_KEY_PROPERTIES }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEY_PROPS" ]; then
+            mkdir -p android/keystore
+            echo "$KEYSTORE_B64" | base64 -d > android/keystore/mybiz-release.jks
+            printf "%s\n" "$KEY_PROPS" > android/key.properties
+            echo "SIGNED_RELEASE=true" >> $GITHUB_ENV
+          else
+            echo "SIGNED_RELEASE=false" >> $GITHUB_ENV
+            echo "::warning::ANDROID_KEYSTORE_BASE64 / ANDROID_KEY_PROPERTIES secrets not set. Building with fallback signing."
+          fi
+
+      - run: flutter pub get
+      - run: flutter build apk --release --dart-define=CLEAN_START=true
+
+      - name: Package Android APK & Checksum
+        run: |
+          mkdir -p release_assets
+          cp build/app/outputs/flutter-apk/app-release.apk release_assets/MyBuz-Clean-NewUser.apk
+          sha256sum release_assets/MyBuz-Clean-NewUser.apk > release_assets/android-sha256.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-release
+          path: release_assets/*
+
+  publish-release:
+    needs: [build-windows, build-android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: downloaded
+
+      - name: Prepare Release Assets & Checksums
+        run: |
+          mkdir -p final_assets
+          cp downloaded/windows-release/*.zip final_assets/
+          cp downloaded/android-release/*.apk final_assets/
+          cat downloaded/windows-release/windows-sha256.txt downloaded/android-release/android-sha256.txt > final_assets/checksums-sha256.txt
+          ls -lh final_assets
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
+          name: My Buz ${{ github.event.inputs.tag || github.ref_name }} (Android APK & Windows PC)
+          generate_release_notes: true
+          make_latest: 'true'
+          files: final_assets/*
