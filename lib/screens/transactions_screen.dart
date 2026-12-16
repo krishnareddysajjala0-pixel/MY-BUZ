@@ -360,7 +360,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          '${d.partyName} • ${AppFormatters.date(d.date)} • ${d.items.length} book(s)',
+                          '${d.partyName} • ${AppFormatters.date(d.date)} • ${d.items.length} ${widget.store.cleanStart ? 'item(s)' : 'book(s)'}',
                           style: TextStyle(
                               fontSize: 12.5, color: AppPalette.muted(ctx)),
                         ),

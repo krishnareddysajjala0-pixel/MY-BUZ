@@ -308,8 +308,10 @@ class _SettingsScreenState extends State<SettingsScreen>
                               width: 320,
                               child: TextField(
                                 controller: _nameCtrl,
-                                decoration: const InputDecoration(
-                                    labelText: 'Business / Stall Name'),
+                                decoration: InputDecoration(
+                                    labelText: store.cleanStart
+                                        ? 'Business Name'
+                                        : 'Business / Stall Name'),
                               ),
                             ),
                             SizedBox(

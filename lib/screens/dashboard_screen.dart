@@ -207,21 +207,44 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     children: ['Today', 'Last 7 Days', 'This Month', 'All Time']
                         .map((p) {
                       final active = _period == p;
-                      return ChoiceChip(
-                        label: Text(
-                          p,
-                          style: TextStyle(
-                            color: active ? AppPalette.indigo : Colors.white,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 12,
+                      return InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: () => setState(() => _period = p),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 160),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 7),
+                          decoration: BoxDecoration(
+                            color: active
+                                ? Colors.white
+                                : Colors.white.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: active
+                                  ? AppPalette.goldLight
+                                  : Colors.white.withValues(alpha: 0.28),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (active) ...[
+                                const Icon(Icons.check_rounded,
+                                    size: 14, color: AppPalette.indigo),
+                                const SizedBox(width: 4),
+                              ],
+                              Text(
+                                p,
+                                style: TextStyle(
+                                  color:
+                                      active ? AppPalette.indigo : Colors.white,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        selected: active,
-                        backgroundColor: Colors.white.withValues(alpha: 0.12),
-                        selectedColor: Colors.white,
-                        side: BorderSide(
-                            color: Colors.white.withValues(alpha: 0.25)),
-                        onSelected: (_) => setState(() => _period = p),
                       );
                     }).toList(),
                   ),

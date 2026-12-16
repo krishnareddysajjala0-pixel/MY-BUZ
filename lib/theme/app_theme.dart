@@ -287,9 +287,21 @@ class AppTheme {
       chipTheme: ChipThemeData(
         backgroundColor: AppPalette.lightSurfaceAlt,
         selectedColor: AppPalette.crimson.withValues(alpha: 0.14),
+        checkmarkColor: AppPalette.crimson,
         side: const BorderSide(color: AppPalette.lightBorder),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        labelStyle: const TextStyle(fontSize: 12.5, fontFamily: 'NotoSans'),
+        labelStyle: const TextStyle(
+          fontSize: 12.5,
+          fontFamily: 'NotoSans',
+          fontWeight: FontWeight.w600,
+          color: AppPalette.lightText,
+        ),
+        secondaryLabelStyle: const TextStyle(
+          fontSize: 12.5,
+          fontFamily: 'NotoSans',
+          fontWeight: FontWeight.w700,
+          color: AppPalette.indigo,
+        ),
       ),
     );
   }
@@ -483,9 +495,21 @@ class AppTheme {
       chipTheme: ChipThemeData(
         backgroundColor: AppPalette.darkSurfaceAlt,
         selectedColor: AppPalette.crimsonBright.withValues(alpha: 0.2),
+        checkmarkColor: AppPalette.crimsonBright,
         side: const BorderSide(color: AppPalette.darkBorder),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        labelStyle: const TextStyle(fontSize: 12.5, fontFamily: 'NotoSans'),
+        labelStyle: const TextStyle(
+          fontSize: 12.5,
+          fontFamily: 'NotoSans',
+          fontWeight: FontWeight.w600,
+          color: AppPalette.darkText,
+        ),
+        secondaryLabelStyle: const TextStyle(
+          fontSize: 12.5,
+          fontFamily: 'NotoSans',
+          fontWeight: FontWeight.w700,
+          color: AppPalette.crimsonBright,
+        ),
       ),
     );
   }
